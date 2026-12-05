@@ -91,7 +91,7 @@
   <div class="row"><button id="bRec" class="rec">● Record (R)</button><button id="bHide">Hide UI (H)</button></div>
   <label class="chk"><input type="checkbox" id="cFrame" checked> 16:9 frame, 1920×1080</label>
   <label class="chk"><input type="checkbox" id="cBurn" checked> Burn in labels &amp; captions</label>
-  <div id="recNote">Records only the 3D view to a video file. The Claude preview blocks downloads, so record from the <a href="https://thespyglassofodysseus.github.io/rice-combine-explainer/" target="_blank" rel="noopener">public viewer</a> or the HTML file.</div>
+  <div id="recNote">Records only the 3D view to a video file (MP4 in Chrome and Edge). Press Record again to stop and save.</div>
   <div class="hint">Drag to orbit · scroll to zoom · right-drag to pan.<br><kbd>R</kbd> record · <kbd>H</kbd> hide UI · <kbd>Space</kbd> harvest · <kbd>C</kbd> cutaway · <kbd>L</kbd> labels · <kbd>T</kbd> tour · <kbd>1</kbd>–<kbd>8</kbd> cameras</div>
 </div>
 <div id="fade"></div>
@@ -624,7 +624,26 @@ syncButtons();
 // The WebGL frame is copied to a 2D canvas each frame (optionally with labels and captions drawn on top), and that
 // canvas is recorded with MediaRecorder. MP4 where the browser supports it, otherwise WebM.
 const comp = document.createElement('canvas'), cctx = comp.getContext('2d');
-let rec = null;
+let rec = null, dlNS = null;
+// Inside the Claude artifact viewer, files are saved through its downloads capability; elsewhere a normal download link works.
+if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(ns => { dlNS = ns; }).catch(() => {});
+function offerSave(blob, name) {
+  const note = $('recNote'); note.textContent = '';
+  const size = `${(blob.size / 1048576).toFixed(1)} MB`;
+  if (dlNS) {
+    const b = document.createElement('button'); b.textContent = `Save ${name} (${size})`;
+    const status = document.createElement('div');
+    const go = () => dlNS.save({ filename: name, data: blob })
+      .then(() => { status.textContent = 'Saved.'; })
+      .catch(e => { status.textContent = e && e.code === 'declined' ? 'Not saved. Click the button to try again.' : e && e.code === 'rate_limited' ? 'A save prompt is already open.' : 'Saving is not available here; open the public viewer to record instead.'; });
+    b.onclick = go; note.append(b, status); go();
+  } else {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    const l = document.createElement('a'); l.href = url; l.download = name; l.textContent = `Save ${name} (${size})`;
+    note.append(l, document.createTextNode(' if it did not download automatically.'));
+  }
+}
 function layoutCanvas() {
   const framed = !!rec && $('cFrame').checked;
   $('app').classList.toggle('framed', framed);
@@ -654,11 +673,7 @@ function startRecord() {
     const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
     const blob = new Blob(rec.chunks, { type: mime.split(';')[0] });
     const name = `Rice_Combine_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.${ext}`;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    $('recNote').innerHTML = '';
-    const l = document.createElement('a'); l.href = url; l.download = name; l.textContent = `Save ${name} (${(blob.size / 1048576).toFixed(1)} MB)`;
-    $('recNote').append(l, document.createTextNode(' — if nothing downloaded, this page is in the Claude preview; use the public viewer instead.'));
+    offerSave(blob, name);
     rec = null; document.body.classList.remove('recording'); $('bRec').classList.remove('on'); $('bRec').textContent = '● Record (R)'; layoutCanvas();
   };
   rec.mr = mr; mr.start(1000);

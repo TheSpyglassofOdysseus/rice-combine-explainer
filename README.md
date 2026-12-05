@@ -60,7 +60,7 @@ Units are metres, with +X forward, +Y up and +Z to the machine's left. The machi
 - **Grain tank**: it starts empty and fills to exactly 100% over two passes, because each clump that's cut adds its share of the tank. Then the truck comes up behind the combine on the stubble, the auger swings out to the right, and the tank empties. Passes 3 and 4 fill it again.
 - **Cutaway**: the skin panels fade so grain can be seen moving from the cutter bar through the drum and elevator into the tank, while chopped straw drops out the back.
 - **Cameras**: Hero, Front, Left, Right, Rear, Top, Chase and Tank (keys `1`–`8`). Chase and Tank turn with the machine.
-- **Record** (`R`): saves the 3D view straight to a video file (H.264 MP4 in Chrome and Edge, WebM elsewhere), with none of the controls in it. **16:9 frame** records at 1920×1080 whatever the window shape, and **Burn in labels & captions** draws the part labels and tour captions into the video. The Claude preview blocks downloads, so record from the live viewer or a local copy of the HTML file.
+- **Record** (`R`): saves the 3D view straight to a video file (H.264 MP4 in Chrome and Edge, WebM elsewhere), with none of the controls in it. **16:9 frame** records at 1920×1080 whatever the window shape, and **Burn in labels & captions** draws the part labels and tour captions into the video. Saving works from the live viewer, a local copy of the HTML file, and the Claude artifact view, where you confirm the save.
 - **Hide UI** (`H`) hides the controls for screen capture. The slow-motion slider and the caption toggle help with clean takes.
 
 Keyboard: `Space` harvest · `C` cutaway · `L` labels · `T` tour · `U` unload · `R` record · `H` hide UI.
