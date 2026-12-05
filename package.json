@@ -2,6 +2,7 @@
   "name": "rice-combine-explainer",
   "version": "1.0.0",
   "private": true,
+  "license": "CC0-1.0",
   "description": "Procedural 3D rice combine harvester (three.js) and an interactive explainer viewer for a rice-harvesting video",
   "type": "commonjs",
   "scripts": {

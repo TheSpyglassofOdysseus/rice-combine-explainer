@@ -6,6 +6,8 @@ A procedural 3D rice combine harvester built in three.js, plus an interactive vi
 
 The machine is a crawler-type, full-feed rice combine. Its layout follows reference footage of a combine working a paddy in northern Thailand: open operator seat with a sun canopy, dark steel header, white body, and rubber tracks. It carries no brand names or badges.
 
+The 3D model and viewer were generated with [Claude](https://claude.ai) (Anthropic), directed by Dave.
+
 ## What's here
 
 | Path | What it is |
@@ -58,3 +60,7 @@ Units are metres, with +X forward, +Y up and +Z to the machine's left. The machi
 Keyboard: `Space` harvest · `C` cutaway · `L` labels · `T` tour · `U` unload · `H` hide UI.
 
 ![Tank cutaway](docs/tank-cutaway.png)
+
+## Licence
+
+Released into the public domain under [CC0 1.0](LICENSE). Use, modify and redistribute the model, viewer and code for any purpose, commercial or not, with no attribution required.
