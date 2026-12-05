@@ -1,0 +1,6 @@
+node_modules/
+*.png
+!docs/*.png
+ref/
+__pycache__/
+.DS_Store

@@ -1,0 +1,15 @@
+{
+  "name": "rice-combine-explainer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Procedural 3D rice combine harvester (three.js) and an interactive explainer viewer for a rice-harvesting video",
+  "type": "commonjs",
+  "scripts": {
+    "build": "python3 tools/build.py && node tools/export.mjs",
+    "build:html": "python3 tools/build.py",
+    "build:glb": "node tools/export.mjs",
+    "validate": "node -e \"require('gltf-validator').validateBytes(new Uint8Array(require('fs').readFileSync('dist/Rice_Combine_Harvester.glb'))).then(r=>{console.log(r.issues.numErrors+' errors, '+r.issues.numWarnings+' warnings');process.exit(r.issues.numErrors?1:0)})\""
+  },
+  "dependencies": { "three": "0.170.0" },
+  "devDependencies": { "gltf-validator": "^2.0.0-dev.3.10" }
+}

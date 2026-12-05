@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rice Combine Harvester — 3D Explainer</title>
+<style>
+  :root { --bg: rgba(18,20,22,.82); --fg: #f2efe8; --mut: #a9a59b; --acc: #e8642c; --line: rgba(255,255,255,.12); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d6dc; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); }
+  #app { position: fixed; inset: 0; }
+  #app canvas { display: block; }
+  #ui { position: fixed; top: 12px; left: 12px; width: 268px; max-height: calc(100% - 24px); overflow: auto; background: var(--bg); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 13px; }
+  #ui h1 { font-size: 15px; margin: 0 0 2px; letter-spacing: .2px; }
+  #ui .sub { color: var(--mut); font-size: 12px; margin-bottom: 10px; }
+  #ui h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--mut); margin: 14px 0 6px; font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: inherit; font-size: 12.5px; color: var(--fg); background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; cursor: pointer; }
+  button:hover { background: rgba(255,255,255,.14); }
+  button.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+  button.big { width: 100%; padding: 9px; font-weight: 600; font-size: 13.5px; }
+  label.sl { display: grid; grid-template-columns: 92px 1fr 40px; align-items: center; gap: 6px; margin: 5px 0; color: var(--mut); font-size: 12px; }
+  label.sl span:last-child { text-align: right; color: var(--fg); font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--acc); }
+  .colors { display: flex; gap: 10px; align-items: center; color: var(--mut); font-size: 12px; }
+  input[type=color] { width: 34px; height: 24px; border: 1px solid var(--line); border-radius: 6px; background: none; padding: 0; cursor: pointer; }
+  .hint { color: var(--mut); font-size: 11.5px; line-height: 1.45; margin-top: 10px; }
+  kbd { background: rgba(255,255,255,.12); border-radius: 4px; padding: 0 4px; font-size: 11px; }
+  #labels { position: fixed; inset: 0; pointer-events: none; }
+  .lbl { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; transition: opacity .3s; }
+  .lbl .tag { display: flex; align-items: center; gap: 6px; background: rgba(18,20,22,.86); border: 1px solid rgba(255,255,255,.18); padding: 4px 9px 4px 4px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .lbl .n { width: 20px; height: 20px; border-radius: 50%; background: var(--acc); display: grid; place-items: center; font-size: 11px; }
+  .lbl .stem { width: 2px; height: 22px; background: rgba(255,255,255,.75); }
+  .lbl .dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(232,100,44,.6); }
+  #caption { position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); width: min(760px, calc(100% - 40px)); background: rgba(14,16,18,.84); backdrop-filter: blur(8px); border-radius: 14px; padding: 16px 22px 18px; opacity: 0; transition: opacity .5s; pointer-events: none; border-left: 4px solid var(--acc); }
+  #caption.show { opacity: 1; }
+  #caption .step { color: var(--acc); font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+  #caption .title { font-size: 24px; font-weight: 700; margin: 2px 0 6px; }
+  #caption .text { font-size: 16px; line-height: 1.5; color: #e4e0d6; }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .45s; }
+  #status { position: fixed; right: 14px; top: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 12px; color: var(--mut); min-width: 170px; }
+  #status b { color: var(--fg); font-weight: 600; }
+  .bar { height: 6px; background: rgba(255,255,255,.12); border-radius: 3px; margin-top: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 30%; background: #d8b24c; }
+  body.clean #ui, body.clean #status { display: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #333; font-size: 14px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="loading">Loading 3D scene…</div>
+<div id="labels"></div>
+<div id="caption"><div class="step"></div><div class="title"></div><div class="text"></div></div>
+<div id="status">Pass <b id="pass">1</b>/4 · Tank <b id="tankPct">15%</b> · <b id="spd">0.0</b> m/s<div class="bar"><i id="tankBar"></i></div><div id="note" style="margin-top:4px;color:#e8a35a"></div></div>
+<div id="ui">
+  <h1>Rice Combine Harvester</h1>
+  <div class="sub">Crawler-type, full-feed · explainer rig</div>
+  <button class="big" id="bTour">▶ Play guided tour</button>
+  <h2>Machine</h2>
+  <div class="row">
+    <button id="bDrive">Harvest</button>
+    <button id="bRun" class="on">Running</button>
+    <button id="bCut">Cutaway</button>
+    <button id="bLbl">Labels</button>
+    <button id="bUnload">Unload</button>
+    <button id="bReset">Reset field</button>
+  </div>
+  <h2>Camera</h2>
+  <div class="row" id="cams"></div>
+  <div class="row" style="margin-top:6px"><button id="bOrbit">Auto-orbit</button></div>
+  <h2>Settings</h2>
+  <label class="sl"><span>Ground speed</span><input id="sSpeed" type="range" min="0.3" max="2" step="0.1" value="1.1"><span id="vSpeed">1.1</span></label>
+  <label class="sl"><span>Slow motion</span><input id="sTime" type="range" min="0.1" max="1" step="0.05" value="1"><span id="vTime">1.0×</span></label>
+  <div class="colors">Body <input type="color" id="cBody" value="#e9e5dc"> Accent <input type="color" id="cAcc" value="#d84a1b"></div>
+  <div class="row" style="margin-top:6px"><button id="bCap" class="on">Tour captions</button></div>
+  <h2>Recording</h2>
+  <div class="row"><button id="bHide">Hide UI (H)</button></div>
+  <div class="hint">Drag to orbit · scroll to zoom · right-drag to pan.<br><kbd>H</kbd> hide UI for clean recording · <kbd>Space</kbd> harvest · <kbd>C</kbd> cutaway · <kbd>L</kbd> labels · <kbd>T</kbd> tour · <kbd>1</kbd>–<kbd>8</kbd> cameras</div>
+</div>
+<div id="fade"></div>
+
+<script>
+/*__COMBINE__*/
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = (id) => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const ease = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+// ---------------------------------------------------------------- renderer / scene
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+$('app').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const HORIZON = new THREE.Color(0xdde7ee);
+scene.fog = new THREE.Fog(HORIZON, 90, 620);
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 2000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 1.2; controls.maxDistance = 60;
+
+// sky dome
+{
+  const g = new THREE.SphereGeometry(900, 32, 16);
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new THREE.Color(0x3f7cc6) }, mid: { value: new THREE.Color(0x9cc2e6) }, bot: { value: HORIZON } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: 'uniform vec3 top, mid, bot; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > .12 ? mix(mid, top, smoothstep(.12,.7,h)) : mix(bot, mid, smoothstep(-.02,.12,h)); gl_FragColor = vec4(c,1.); }' });
+  scene.add(new THREE.Mesh(g, m));
+}
+scene.add(new THREE.HemisphereLight(0xd4e6ff, 0x6f6440, 1.1));
+const sun = new THREE.DirectionalLight(0xfff4e2, 2.9);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 60 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
+const SUN_OFF = new THREE.Vector3(9, 15, 11);
+
+// ---------------------------------------------------------------- landscape (northern Thai paddy country)
+const FIELD = { x0: -4, x1: 46, z0: -6, z1: 7.7 };
+const PARK_X = -15.5; // tour parks the machine on the headland so close-up cameras are clear of the crop
+const PRECUT_Z = -1.1; // earlier passes: everything on the combine's right is already harvested stubble
+const LANE_W = 2.2, NLANES = 4, TURN_R = LANE_W / 2;       // four passes, back and forth, turning on the headlands
+const X_END = FIELD.x1 + 1.2, X_START = FIELD.x0 - 3.6;     // where the combine turns (and unloads, on the near headland)
+{
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshStandardMaterial({ color: 0x8f8455, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const paddy = new THREE.Mesh(new THREE.PlaneGeometry(FIELD.x1 - FIELD.x0 + 6, FIELD.z1 - FIELD.z0 + 4), new THREE.MeshStandardMaterial({ color: 0x6b5a3a, roughness: 0.95 }));
+  paddy.rotation.x = -Math.PI / 2; paddy.position.set((FIELD.x0 + FIELD.x1) / 2, 0.004, 0); paddy.receiveShadow = true; scene.add(paddy);
+  // the harvested strip reads lighter (stubble + dried straw)
+  const stub = new THREE.Mesh(new THREE.PlaneGeometry(FIELD.x1 - FIELD.x0 + 1, PRECUT_Z - FIELD.z0 + 0.6), new THREE.MeshStandardMaterial({ color: 0x8d7b4c, roughness: 1 }));
+  stub.rotation.x = -Math.PI / 2; stub.position.set((FIELD.x0 + FIELD.x1) / 2, 0.006, (FIELD.z0 - 0.6 + PRECUT_Z) / 2); stub.receiveShadow = true; scene.add(stub);
+  const plots = [[-30, -40, 0xc9b25e], [70, -40, 0xa7a052], [20, -38, 0xcfb866], [-30, 34, 0xc4ae5e], [20, 30, 0x9fa452], [72, 32, 0xd0b866], [-60, 0, 0xb5a858], [100, 0, 0xc8b25f], [-60, 40, 0x8fa04c], [100, -40, 0xc9b25e]];
+  for (const [x, z, c] of plots) { const p = new THREE.Mesh(new THREE.PlaneGeometry(46, 26), new THREE.MeshStandardMaterial({ color: c, roughness: 1 })); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.003, z); p.receiveShadow = true; scene.add(p); }
+  // grass bunds
+  const bm = new THREE.MeshStandardMaterial({ color: 0x6f9440, roughness: 1 });
+  const bund = (w, d, x, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.28, d), bm); b.position.set(x, 0.1, z); b.receiveShadow = true; b.castShadow = true; scene.add(b); };
+  { const xa = FIELD.x0 - 0.5, xb = FIELD.x1 + 6.5; bund(xb - xa, 0.5, (xa + xb) / 2, FIELD.z0 - 2.2); bund(xb - xa, 0.5, (xa + xb) / 2, FIELD.z1 + 2.2); }
+  for (const z of [-27, 17, 45]) bund(300, 0.6, 20, z);
+  for (const x of [-48, FIELD.x1 + 6.5, 95]) bund(0.6, 120, x, 0);
+  // farm track
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(900, 4), new THREE.MeshStandardMaterial({ color: 0xa59272, roughness: 1 }));
+  road.rotation.x = -Math.PI / 2; road.position.set(0, 0.006, FIELD.z0 - 5); road.receiveShadow = true; scene.add(road);
+  // trees: broadleaf + coconut palms
+  const leaf = new THREE.MeshStandardMaterial({ color: 0x3f6a2b, roughness: 0.9, flatShading: true });
+  const leaf2 = new THREE.MeshStandardMaterial({ color: 0x55803a, roughness: 0.9, flatShading: true });
+  const trunk = new THREE.MeshStandardMaterial({ color: 0x6a5542, roughness: 1 });
+  const tree = (x, z, s) => {
+    const g = new THREE.Group(); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * s, 0.24 * s, 2.4 * s, 6), trunk); t.position.y = 1.2 * s; g.add(t);
+    for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.IcosahedronGeometry(rand(1.3, 2) * s, 1), Math.random() < .5 ? leaf : leaf2); c.position.set(rand(-1.4, 1.4) * s, rand(2.8, 4.2) * s, rand(-1.4, 1.4) * s); c.scale.y = 0.75; c.castShadow = true; g.add(c); }
+    t.castShadow = true; g.position.set(x, 0, z); scene.add(g);
+  };
+  const frond = new THREE.MeshStandardMaterial({ color: 0x4a7a2e, roughness: 0.8, side: THREE.DoubleSide, flatShading: true });
+  const palm = (x, z, s) => {
+    const g = new THREE.Group(); const h = rand(6, 9) * s; const lean = rand(-0.12, 0.12);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.13 * s, 0.2 * s, h, 7), trunk); t.position.y = h / 2; t.rotation.z = lean; g.add(t);
+    const top = new THREE.Vector3(-Math.sin(lean) * h, h, 0);
+    for (let i = 0; i < 9; i++) {
+      const f = new THREE.PlaneGeometry(2.6 * s, 0.45 * s, 4, 1); const p = f.attributes.position;
+      for (let k = 0; k < p.count; k++) { const u = p.getX(k) / (2.6 * s) + 0.5; p.setY(k, p.getY(k) * (1 - u * 0.7) - u * u * 1.1 * s); p.setX(k, p.getX(k) + 1.3 * s); }
+      f.computeVertexNormals(); const m = new THREE.Mesh(f, frond); m.position.copy(top); m.rotation.set(rand(-.3, .3), (i / 9) * Math.PI * 2, 0.25); m.castShadow = true; g.add(m);
+    }
+    g.position.set(x, 0, z); scene.add(g);
+  };
+  // village houses: white walls, red-orange hip roofs
+  const wall = new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.9 });
+  const roofM = [0xc9472b, 0xd65a2e, 0xb83e2a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, flatShading: true }));
+  const house = (x, z, s, rot) => {
+    const g = new THREE.Group(); const w = rand(7, 11) * s, d = rand(6, 8) * s, h = rand(3, 5.5) * s;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wall); b.position.y = h / 2; b.castShadow = b.receiveShadow = true; g.add(b);
+    const r = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 4), roofM[Math.floor(rand(0, 3))]); r.rotation.y = Math.PI / 4; r.scale.set(w * 0.78, rand(2.2, 3) * s, d * 0.78); r.position.y = h + r.scale.y / 2; r.castShadow = true; g.add(r);
+    const win = new THREE.MeshStandardMaterial({ color: 0x4b5560 });
+    for (let i = 0; i < 3; i++) { const wi = new THREE.Mesh(new THREE.BoxGeometry(0.9 * s, 1.1 * s, 0.05), win); wi.position.set(-w / 3 + i * w / 3, h * 0.55, d / 2 + 0.03); g.add(wi); }
+    g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+  };
+  const wallM = new THREE.MeshStandardMaterial({ color: 0xbdb9ae, roughness: 1 });
+  for (const z of [27, -36]) { const w = new THREE.Mesh(new THREE.BoxGeometry(260, 1.6, 0.3), wallM); w.position.set(20, 0.8, z); w.receiveShadow = true; scene.add(w); }
+  for (let i = 0; i < 9; i++) house(-40 + i * 15 + rand(-3, 3), rand(36, 46), rand(0.9, 1.2), Math.PI + rand(-.15, .15));
+  for (let i = 0; i < 7; i++) house(-30 + i * 18 + rand(-3, 3), -rand(46, 56), rand(0.9, 1.2), rand(-.15, .15));
+  for (let i = 0; i < 30; i++) tree(rand(-60, 110), rand(28, 40) * (Math.random() < 0.5 ? 1 : -1.3), rand(0.9, 1.5));
+  for (let i = 0; i < 18; i++) palm(rand(-50, 100), rand(25, 44) * (Math.random() < 0.5 ? 1 : -1.25), rand(0.9, 1.15));
+  for (let i = 0; i < 6; i++) palm(rand(60, 70), rand(-10, 10), rand(0.9, 1.1));
+  for (let i = 0; i < 6; i++) tree(rand(62, 76), rand(-14, 14), rand(1, 1.4));
+  // mountain ridges (blue with distance)
+  const mtn = (col) => new THREE.MeshStandardMaterial({ color: col, roughness: 1, flatShading: true, fog: true });
+  const ridge = (cx, cz, len, ang, h, col) => {
+    for (let i = 0; i < 9; i++) { const t = i / 8 - 0.5; const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), mtn(col)); const hh = h * (1 - Math.abs(t) * 1.1) * rand(0.75, 1.05); m.scale.set(rand(60, 90), hh, rand(40, 60)); m.position.set(cx + Math.cos(ang) * t * len, 0, cz + Math.sin(ang) * t * len); scene.add(m); }
+  };
+  ridge(-80, -330, 600, 0.15, 95, 0x5d7393); ridge(380, 60, 520, 1.5, 70, 0x6a7f9b); ridge(-120, 360, 600, -0.1, 60, 0x71849e);
+  // fair-weather cumulus
+  const cm = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false });
+  for (let i = 0; i < 16; i++) {
+    const g = new THREE.Group(); const a = rand(0, Math.PI * 2), d = rand(160, 420);
+    for (let k = 0; k < 7; k++) { const s = new THREE.Mesh(new THREE.IcosahedronGeometry(rand(9, 18), 1), cm); s.position.set(rand(-26, 26), rand(-3, 8), rand(-10, 10)); s.scale.y = 0.6; g.add(s); }
+    g.position.set(20 + Math.cos(a) * d, rand(70, 110), Math.sin(a) * d); scene.add(g);
+  }
+}
+
+// ---------------------------------------------------------------- rice crop (instanced)
+function riceClumpGeometry() {
+  const geos = [];
+  const col = (g, hex) => { g = g.index ? g.toNonIndexed() : g; const c = new THREE.Color(hex); const n = g.attributes.position.count; const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); geos.push(g); };
+  for (let k = 0; k < 9; k++) {
+    const h = rand(0.6, 0.85); const g = new THREE.PlaneGeometry(0.02, h, 1, 1); g.translate(0, h / 2, 0);
+    g.rotateZ(rand(0.08, 0.4) * (Math.random() < .5 ? -1 : 1)); g.rotateY(rand(0, Math.PI));
+    col(g, [0xb7a24a, 0xa89a45, 0xc6ad55, 0x96913f][k % 4]);
+  }
+  for (let k = 0; k < 5; k++) {
+    const a = rand(0, Math.PI * 2), lean = rand(0.03, 0.08);
+    const base = new THREE.Vector3(Math.cos(a) * lean, rand(0.72, 0.82), Math.sin(a) * lean);
+    const stem = new THREE.CylinderGeometry(0.004, 0.005, base.y, 4); stem.translate(base.x / 2, base.y / 2, base.z / 2); col(stem, 0xa99d48);
+    const tip = base.clone().add(new THREE.Vector3(Math.cos(a) * 0.17, -0.07, Math.sin(a) * 0.17));
+    const mid = base.clone().add(new THREE.Vector3(Math.cos(a) * 0.08, 0.1, Math.sin(a) * 0.08));
+    const tube = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(base, mid, tip), 6, 0.016, 4); col(tube, 0xdcb85c);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const key of ['position', 'normal', 'color']) {
+    const total = geos.reduce((s, g) => s + g.attributes[key].array.length, 0); const arr = new Float32Array(total); let o = 0;
+    for (const g of geos) { arr.set(g.attributes[key].array, o); o += g.attributes[key].array.length; }
+    out.setAttribute(key, new THREE.BufferAttribute(arr, 3));
+  }
+  return out;
+}
+const SPACING_X = 0.28, SPACING_Z = 0.3, STUB = 0.55;
+const COLS = Math.floor((FIELD.x1 - FIELD.x0) / SPACING_X), ROWS = Math.floor((FIELD.z1 - FIELD.z0) / SPACING_Z);
+const rice = new THREE.InstancedMesh(riceClumpGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 }), COLS * ROWS);
+rice.receiveShadow = true; rice.frustumCulled = false; scene.add(rice);
+const riceBase = []; const riceCut = new Uint8Array(COLS * ROWS);
+{
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
+  for (let i = 0; i < COLS; i++) for (let j = 0; j < ROWS; j++) {
+    const idx = i * ROWS + j;
+    p.set(FIELD.x0 + i * SPACING_X + rand(-.05, .05), 0, FIELD.z0 + j * SPACING_Z + rand(-.04, .04));
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand(0, Math.PI * 2)); const k = rand(0.85, 1.15); s.set(k, k * rand(0.92, 1.08), k);
+    riceBase.push({ p: p.clone(), q: q.clone(), s: s.clone() });
+    if (p.z < PRECUT_Z) { riceCut[idx] = 2; m.compose(p, q, new THREE.Vector3(s.x, s.y * 0.17, s.z)); } else m.compose(p, q, s);
+    rice.setMatrixAt(idx, m);
+    c.setHSL(rand(0.12, 0.16), rand(0.38, 0.55), rand(0.52, 0.62)); c.multiplyScalar(1.55); riceBase[riceBase.length - 1].c = c.clone();
+    rice.setColorAt(idx, riceCut[idx] ? c.clone().multiplyScalar(STUB) : c);
+  }
+}
+function resetRice() {
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < riceBase.length; i++) { const b = riceBase[i]; const pre = b.p.z < PRECUT_Z; m.compose(b.p, b.q, pre ? new THREE.Vector3(b.s.x, b.s.y * 0.17, b.s.z) : b.s); rice.setMatrixAt(i, m); riceCut[i] = pre ? 2 : 0; rice.setColorAt(i, pre ? b.c.clone().multiplyScalar(STUB) : b.c); }
+  rice.instanceColor.needsUpdate = true; rice.instanceMatrix.needsUpdate = true; cutCol = 0;
+}
+let cutCol = 0;
+const fillQueue = []; let simTime = 0;
+const LOAD_SPLIT_Z = 1 * LANE_W + 1.13;   // passes 1-2 cover z <= this, passes 3-4 the rest
+let clumpsA = 0, clumpsB = 0;
+for (const b of riceBase) { if (b.p.z < PRECUT_Z) continue; if (b.p.z <= LOAD_SPLIT_Z) clumpsA++; else clumpsB++; }
+const fillPerClump = (z) => 1 / (z <= LOAD_SPLIT_Z ? clumpsA : clumpsB);
+const _hb = new THREE.Vector3(), _inv = new THREE.Matrix4();
+const HB = { x0: 1.55, x1: 2.8, hw: 1.13 }; // header cutting zone in combine-local coordinates
+function cutRice() {
+  rig.updateMatrixWorld(); _inv.copy(rig.matrixWorld).invert();
+  let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+  for (const [lx, lz] of [[HB.x0, -HB.hw], [HB.x1, -HB.hw], [HB.x0, HB.hw], [HB.x1, HB.hw]]) {
+    _hb.set(lx, 0, lz).applyMatrix4(rig.matrixWorld); minx = Math.min(minx, _hb.x); maxx = Math.max(maxx, _hb.x); minz = Math.min(minz, _hb.z); maxz = Math.max(maxz, _hb.z);
+  }
+  const i0 = Math.max(0, Math.floor((minx - FIELD.x0) / SPACING_X) - 1), i1 = Math.min(COLS - 1, Math.ceil((maxx - FIELD.x0) / SPACING_X) + 1);
+  const j0 = Math.max(0, Math.floor((minz - FIELD.z0) / SPACING_Z) - 1), j1 = Math.min(ROWS - 1, Math.ceil((maxz - FIELD.z0) / SPACING_Z) + 1);
+  let n = 0, add = 0; const m = new THREE.Matrix4(), s = new THREE.Vector3();
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    const idx = i * ROWS + j; if (riceCut[idx]) continue; const b = riceBase[idx];
+    _hb.copy(b.p).applyMatrix4(_inv);
+    if (_hb.x < HB.x0 || _hb.x > HB.x1 || Math.abs(_hb.z) > HB.hw) continue;
+    riceCut[idx] = 1; s.set(b.s.x, b.s.y * 0.17, b.s.z); m.compose(b.p, b.q, s); rice.setMatrixAt(idx, m); rice.setColorAt(idx, b.c.clone().multiplyScalar(STUB)); n++; add += fillPerClump(b.p.z);
+  }
+  if (n) { rice.instanceMatrix.needsUpdate = true; rice.instanceColor.needsUpdate = true; fillQueue.push({ t: simTime + 3.5, a: add }); }
+  return n;
+}
+
+// ---------------------------------------------------------------- the combine
+const C = buildCombine(THREE);
+const rig = C.root; rig.position.set(-8, 0.032, 0); scene.add(rig);
+const M = C.materials;
+const mixer = new THREE.AnimationMixer(rig);
+const clip = (n) => C.clips.find(c => c.name === n);
+const working = mixer.clipAction(clip('Working')); working.play();
+const unloadAct = mixer.clipAction(clip('Unload')); unloadAct.setLoop(THREE.LoopOnce); unloadAct.clampWhenFinished = false;
+const spout = new THREE.Object3D(); spout.position.set(...C.flow.spoutLocal); C.parts.unloadLift.add(spout);
+C.parts.fill.scale.y = 0.01;
+const heap = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1, 28, 1), M.Grain); heap.castShadow = false;
+C.parts.tank.add(heap);
+const byName = (n) => rig.getObjectByName(n);
+
+// grain truck used for unloading — only ever drives on the harvested strip / headland
+const cart = new THREE.Group(); scene.add(cart);
+const truckWheels = [];
+{
+  const cabM = new THREE.MeshStandardMaterial({ color: 0x3e6ea3, roughness: .45, metalness: .25 }), wood = new THREE.MeshStandardMaterial({ color: 0x8a5d36, roughness: .9 }),
+    woodDark = new THREE.MeshStandardMaterial({ color: 0x6d4628, roughness: .9 }), tyre = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: .9 }),
+    dark = new THREE.MeshStandardMaterial({ color: 0x222426, roughness: .7, metalness: .3 }), glass = new THREE.MeshStandardMaterial({ color: 0x1d2a33, roughness: .1, metalness: .4 }),
+    rim = new THREE.MeshStandardMaterial({ color: 0xbfc4c8, metalness: .7, roughness: .35 }), white = new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: .5 });
+  const add = (geo, m, x, y, z, parent = cart) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o; };
+  // chassis
+  add(new THREE.BoxGeometry(6.6, 0.22, 1.0), dark, 0.6, 0.78, 0);
+  // bed with tall plank sides (gaps between planks)
+  add(new THREE.BoxGeometry(4.4, 0.1, 2.2), woodDark, 0, 1.0, 0);
+  for (let y = 1.12; y < 2.15; y += 0.2) {
+    add(new THREE.BoxGeometry(4.4, 0.16, 0.06), wood, 0, y, 1.08); add(new THREE.BoxGeometry(4.4, 0.16, 0.06), wood, 0, y, -1.08);
+    add(new THREE.BoxGeometry(0.06, 0.16, 2.2), wood, -2.18, y, 0); add(new THREE.BoxGeometry(0.06, 0.16, 2.2), wood, 2.18, y, 0);
+  }
+  for (const x of [-2.18, -0.7, 0.7, 2.18]) for (const z of [-1.1, 1.1]) add(new THREE.BoxGeometry(0.09, 1.2, 0.09), woodDark, x, 1.6, z);
+  // cab-over cab
+  add(new THREE.BoxGeometry(1.5, 1.55, 2.1), cabM, 3.15, 1.75, 0);
+  add(new THREE.BoxGeometry(0.06, 0.7, 1.8), glass, 3.92, 2.1, 0);
+  add(new THREE.BoxGeometry(1.1, 0.6, 0.04), glass, 3.25, 2.12, 1.06); add(new THREE.BoxGeometry(1.1, 0.6, 0.04), glass, 3.25, 2.12, -1.06);
+  add(new THREE.BoxGeometry(0.08, 0.35, 2.12), dark, 3.9, 1.15, 0);
+  add(new THREE.BoxGeometry(0.4, 0.06, 2.2), white, 3.2, 2.56, 0);
+  for (const z of [-0.8, 0.8]) add(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 14).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1c2, emissiveIntensity: 0.6 }), 3.93, 1.25, z);
+  // wheels (front single, rear dual) — they roll as the truck moves
+  const wheel = (x, z, w) => { const g = new THREE.Group(); g.position.set(x, 0.5, z); cart.add(g); add(new THREE.CylinderGeometry(0.5, 0.5, w, 22).rotateX(Math.PI / 2), tyre, 0, 0, 0, g); add(new THREE.CylinderGeometry(0.26, 0.26, w + 0.02, 10).rotateX(Math.PI / 2), rim, 0, 0, 0, g); for (let k = 0; k < 4; k++) { const b = add(new THREE.BoxGeometry(0.1, 0.36, w + 0.04), dark, 0, 0, 0, g); b.rotation.z = k * Math.PI / 4; } truckWheels.push(g); };
+  for (const z of [-0.95, 0.95]) { wheel(3.1, z, 0.3); wheel(-0.9, z * 1.02, 0.5); }
+  const grain = add(new THREE.BoxGeometry(4.2, 1, 2.06), M.Grain, 0, 1.05, 0); grain.scale.y = 0.02; cart.userData.grain = grain;
+}
+cart.position.set(-60, 0, FIELD.z0 - 5); cart.visible = false; let cartFill = 0.02;
+const cartLast = cart.position.clone();
+
+// ---------------------------------------------------------------- particles
+const GRAIN_N = 1400, STRAW_N = 900;
+function makePoints(n, color, size) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(9999), 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ color, size, sizeAttenuation: true, depthWrite: false }));
+  p.frustumCulled = false; return p;
+}
+const grainPts = makePoints(GRAIN_N, 0xe7c35a, 0.055); rig.add(grainPts);
+const strawPts = makePoints(STRAW_N, 0xeadca6, 0.07); rig.add(strawPts);
+const worldPts = makePoints(900, 0xe7c35a, 0.06); scene.add(worldPts);   // unloading stream
+const fallPts = makePoints(600, 0xeadca6, 0.07); scene.add(fallPts);     // straw leaving the chopper
+const grainP = [], strawP = [], worldP = [], fallP = [];
+const FZ = C.flow.FZ, DR = C.flow.drum, TK = C.flow.tank;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+function intakePath() {
+  const zr = rand(-1.05, 1.05);
+  return [V(2.66, 0.24, zr), V(2.3, 0.3, zr), V(1.98, 0.42, zr), V(1.98, 0.42, FZ + rand(-.1, .1)), V(1.76, 0.38, FZ), V(1.1, 0.86, FZ + rand(-.15, .15)), V(0.5, 1.28, FZ), V(0.42, 1.3, FZ)];
+}
+function spiral(path, xEnd, rad) {
+  const x0 = 0.4, turns = Math.abs(x0 - xEnd) * 2.4, steps = Math.max(8, Math.round(turns * 10)); const a0 = rand(0, 6.28);
+  for (let i = 1; i <= steps; i++) { const t = i / steps, a = a0 + t * turns * 6.28; path.push(V(x0 + (xEnd - x0) * t, DR.y + Math.sin(a) * rad, FZ + Math.cos(a) * rad)); }
+}
+function finishPath(pts) { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1])); return { pts, cum, len: cum[cum.length - 1] }; }
+function grainPath() {
+  const p = intakePath(); const xd = rand(-1.2, 0.2); spiral(p, xd, rand(0.2, 0.26));
+  const zj = FZ + rand(-0.32, 0.32);
+  p.push(V(xd, 1.0, zj), V(xd, 0.93, zj), V(xd - 0.1, 0.84, zj), V(-0.6, 0.76, zj), V(-0.6, 0.76, 0.03), V(-0.6, 2.22, 0.03), V(-0.6, 2.24, -0.3));
+  const level = TK.base + C.parts.fill.scale.y;
+  p.push(V(rand(TK.GX0 + .1, TK.GX1 - .1), Math.min(level + 0.03, 2.1), rand(TK.GZ0 + .1, TK.GZ1 - .1)));
+  return finishPath(p);
+}
+function strawPath() {
+  const p = intakePath(); spiral(p, -1.36, rand(0.24, 0.3));
+  const zj = FZ + rand(-0.38, 0.38);
+  p.push(V(-1.5, 1.12, zj), V(-1.72, 0.98 + rand(-.1, .1), zj), V(-1.98, 0.74, zj));
+  return finishPath(p);
+}
+function samplePath(P, d, out) {
+  let i = 1; while (i < P.cum.length - 1 && P.cum[i] < d) i++;
+  const t = (d - P.cum[i - 1]) / Math.max(1e-6, P.cum[i] - P.cum[i - 1]);
+  return out.copy(P.pts[i - 1]).lerp(P.pts[i], Math.min(1, Math.max(0, t)));
+}
+// chopped straw lying on the paddy
+const LITTER_N = 5000;
+const litter = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 0.012, 0.012), new THREE.MeshStandardMaterial({ color: 0xd9c993, roughness: 1 }), LITTER_N);
+litter.frustumCulled = false; litter.receiveShadow = true; scene.add(litter);
+let litterIdx = 0; const hideM = new THREE.Matrix4().makeScale(0, 0, 0);
+function clearLitter() { for (let i = 0; i < LITTER_N; i++) litter.setMatrixAt(i, hideM); litter.instanceMatrix.needsUpdate = true; }
+clearLitter();
+function dropLitter(p) { const m = new THREE.Matrix4().compose(V(p.x, 0.012, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rand(0, 6.28), rand(-.2, .2))), V(1, 1, 1)); litter.setMatrixAt(litterIdx, m); litterIdx = (litterIdx + 1) % LITTER_N; litter.instanceMatrix.needsUpdate = true; }
+
+const tmpV = new THREE.Vector3();
+let grainAcc = 0, strawAcc = 0;
+const GRAIN_PER_CLUMP = 2.3, STRAW_PER_CLUMP = 0.9;
+function updateParticles(dt, feeding, cutN) {
+  const speed = 2.6;
+  if (cutN > 0) { grainAcc += cutN * GRAIN_PER_CLUMP; strawAcc += cutN * STRAW_PER_CLUMP; }
+  else if (feeding) { grainAcc += dt * 60; strawAcc += dt * 22; }
+  for (; grainAcc >= 1; grainAcc--) if (grainP.length < GRAIN_N) grainP.push({ P: grainPath(), d: 0 });
+  for (; strawAcc >= 1; strawAcc--) if (strawP.length < STRAW_N) strawP.push({ P: strawPath(), d: 0 });
+  const gp = grainPts.geometry.attributes.position.array;
+  for (let i = grainP.length - 1; i >= 0; i--) {
+    const p = grainP[i]; p.d += speed * dt;
+    if (p.d >= p.P.len) { grainP.splice(i, 1); continue; }
+  }
+  for (let i = 0; i < GRAIN_N; i++) { if (i < grainP.length) { samplePath(grainP[i].P, grainP[i].d, tmpV); gp[i * 3] = tmpV.x; gp[i * 3 + 1] = tmpV.y; gp[i * 3 + 2] = tmpV.z; } else gp[i * 3 + 1] = 9999; }
+  grainPts.geometry.attributes.position.needsUpdate = true;
+  const sp = strawPts.geometry.attributes.position.array;
+  for (let i = strawP.length - 1; i >= 0; i--) {
+    const p = strawP[i]; p.d += speed * 0.8 * dt;
+    if (p.d >= p.P.len) {
+      strawP.splice(i, 1);
+      if (fallP.length < 600) { const w = rig.localToWorld(p.P.pts[p.P.pts.length - 1].clone()); const side = V(-rigFwd.z, 0, rigFwd.x).multiplyScalar(rand(-0.8, 0.8)); fallP.push({ p: w, v: rigFwd.clone().multiplyScalar(curSpeed - rand(0.8, 2.2)).add(side).setY(rand(0.2, 1.2)) }); }
+    }
+  }
+  for (let i = 0; i < STRAW_N; i++) { if (i < strawP.length) { samplePath(strawP[i].P, strawP[i].d, tmpV); sp[i * 3] = tmpV.x; sp[i * 3 + 1] = tmpV.y; sp[i * 3 + 2] = tmpV.z; } else sp[i * 3 + 1] = 9999; }
+  strawPts.geometry.attributes.position.needsUpdate = true;
+  // falling straw (world space)
+  const fp = fallPts.geometry.attributes.position.array;
+  for (let i = fallP.length - 1; i >= 0; i--) { const f = fallP[i]; f.v.y -= 9.8 * dt; f.v.x *= 0.98; f.p.addScaledVector(f.v, dt); if (f.p.y <= 0.02) { dropLitter(f.p); fallP.splice(i, 1); } }
+  for (let i = 0; i < 600; i++) { if (i < fallP.length) { fp[i * 3] = fallP[i].p.x; fp[i * 3 + 1] = fallP[i].p.y; fp[i * 3 + 2] = fallP[i].p.z; } else fp[i * 3 + 1] = 9999; }
+  fallPts.geometry.attributes.position.needsUpdate = true;
+  // unloading stream (world space)
+  const wp = worldPts.geometry.attributes.position.array;
+  for (let i = worldP.length - 1; i >= 0; i--) { const f = worldP[i]; f.v.y -= 9.8 * dt; f.p.addScaledVector(f.v, dt); if (f.p.y <= f.floor) { worldP.splice(i, 1); cartFill = Math.min(0.55, cartFill + 0.0006); } }
+  for (let i = 0; i < 900; i++) { if (i < worldP.length) { wp[i * 3] = worldP[i].p.x; wp[i * 3 + 1] = worldP[i].p.y; wp[i * 3 + 2] = worldP[i].p.z; } else wp[i * 3 + 1] = 9999; }
+  worldPts.geometry.attributes.position.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- state
+let fillLevel = 0, driving = false, running = true, cutaway = false, cutT = 0, labelsOn = false, orbit = false;
+let targetSpeed = 1.1, curSpeed = 0, timeScale = 1, unloading = false, unloadT = 0, resumeAfterUnload = false;
+let lane = 0, mode = 'lane', turnU = 0, turnDir = 1, turnX = 0, pendingUnload = false, turnAfterUnload = false, followYaw = false;
+const lugOff = [0, 0]; const rigFwd = new THREE.Vector3(1, 0, 0);
+const dirOf = (l) => (l % 2 === 0 ? 1 : -1);
+let camTween = null, tour = null, captionsOn = true, resetting = false, feedHold = 0;
+const shellMats = [M.Shell_Body, M.Shell_Accent, M.Shell_Dark];
+shellMats.forEach(m => { m.transparent = true; m.opacity = 1; });
+
+// labels
+const LABELS = [
+  ['dividers', 'Crop dividers'], ['reel', 'Reel'], ['cutter', 'Cutter bar'], ['headerAuger', 'Header auger'], ['feeder', 'Feeder conveyor'],
+  ['drum', 'Threshing drum'], ['concave', 'Concave grate'], ['fan', 'Cleaning fan'], ['sieve', 'Shaking sieve'], ['elevator', 'Grain elevator'],
+  ['tank', 'Grain tank'], ['unload', 'Unloading auger'], ['chopper', 'Straw chopper'], ['tracks', 'Rubber tracks'], ['cab', 'Operator station'],
+];
+const labelEls = {};
+const INTERNAL = ['drum', 'concave', 'fan', 'sieve'];
+LABELS.forEach(([k, t], i) => {
+  const d = document.createElement('div'); d.className = 'lbl'; d.innerHTML = `<div class="tag"><span class="n">${i + 1}</span>${t}</div><div class="stem"></div><div class="dot"></div>`;
+  d.style.opacity = 0; $('labels').appendChild(d); labelEls[k] = { el: d, a: V(...C.anchors[k]) };
+});
+let labelFilter = null;
+function updateLabels() {
+  const w = innerWidth, h = innerHeight;
+  for (const [k, L] of Object.entries(labelEls)) {
+    const show = labelsOn && (labelFilter ? labelFilter.includes(k) : (cutaway || !INTERNAL.includes(k)));
+    const a = L.a.clone();
+    if (k === 'tracks') a.z = Math.abs(a.z) * Math.sign(rig.worldToLocal(camera.position.clone()).z || 1);
+    const p = rig.localToWorld(a).project(camera);
+    const vis = show && p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
+    L.el.style.opacity = vis ? 1 : 0;
+    if (vis) { L.el.style.left = ((p.x + 1) / 2 * w) + 'px'; L.el.style.top = ((1 - p.y) / 2 * h + 4) + 'px'; }
+  }
+}
+
+// highlighting for the tour
+let hiMeshes = [], hiMats = [];
+function highlight(objs) {
+  for (const o of hiMeshes) o.material = o.userData.orig;
+  hiMeshes = []; hiMats = [];
+  for (const obj of objs) obj && obj.traverse(o => {
+    if (!o.isMesh || o.isPoints) return;
+    o.userData.orig = o.material; const m = o.material.clone(); m.userData.shell = shellMats.includes(o.material); m.emissive = new THREE.Color(0xffa035); m.emissiveIntensity = 0; o.material = m;
+    hiMeshes.push(o); hiMats.push(m);
+  });
+}
+
+// camera presets (combine-local)
+const CAMS = {
+  Hero: [[6.8, 3.0, 6.4], [0.4, 1.0, 0]], Front: [[9.5, 1.9, 0.6], [1.2, 0.8, 0]], Left: [[0.3, 1.8, 8.6], [0.2, 1.1, 0]],
+  Right: [[0.6, 2.4, -8.6], [0.2, 1.2, 0]], Rear: [[-8.2, 3.2, 3.6], [-0.5, 1.0, 0]], Top: [[0.2, 13, 0.02], [0.2, 0, 0]], Chase: [[-9, 5.2, 5.5], [2, 0.8, 0]], Tank: [[-3.6, 4.6, -3.9], [-0.85, 1.4, -0.55]],
+};
+function goCam(pos, tgt, dur = 1.6) {
+  rig.updateMatrixWorld(); const p = rig.localToWorld(V(...pos)), t = rig.localToWorld(V(...tgt));
+  camTween = { p0: camera.position.clone(), t0: controls.target.clone(), p1: p.sub(rig.position).setY(pos[1]), t1: t.sub(rig.position).setY(tgt[1]), T: 0, dur };
+}
+Object.entries(CAMS).forEach(([n, v], i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { stopTour(); followYaw = n === 'Chase' || n === 'Tank'; if (n === 'Tank') setCutaway(true); goCam(...v); }; $('cams').appendChild(b); });
+camera.position.copy(rig.localToWorld(V(...CAMS.Hero[0]))); controls.target.copy(rig.localToWorld(V(...CAMS.Hero[1])));
+
+// ---------------------------------------------------------------- tour
+const TOUR = [
+  { t: 'Gathering the crop', x: 'Pointed crop dividers part the rice at each edge of the cut, and the turning reel lifts leaning stalks and sweeps them back toward the knife.', cam: [[5.6, 1.7, 3.4], [2.3, 0.7, 0]], parts: ['Reel', 'CropDivider_L', 'CropDivider_R', 'CropDividerRod_L', 'CropDividerRod_R'], labels: ['dividers', 'reel'] },
+  { t: 'Cutting', x: 'A cutter bar runs the full width of the header. Its knife slides back and forth past fixed guards like hedge shears, cutting the stalks just above the mud.', cam: [[4.3, 0.55, 1.9], [2.6, 0.22, 0.1]], parts: ['Knife', 'KnifeGuards', 'CutterBar'], labels: ['cutter'] },
+  { t: 'Conveying', x: 'The header auger sweeps the cut crop to one side. A chain conveyor in the feeder house then carries it up into the body of the machine.', cam: [[4.4, 2.9, 3.6], [1.4, 0.75, 0.35]], cut: true, parts: ['HeaderAuger', 'FeederChain'], labels: ['headerAuger', 'feeder'] },
+  { t: 'Threshing', x: 'Inside, a spiked threshing drum spins hundreds of times a minute over a curved grate called the concave. It knocks the grains off the panicles. The grain falls through the grate, while the straw keeps travelling along the drum.', cam: [[-0.3, 2.0, 4.4], [-0.45, 1.2, 0.58]], cut: true, parts: ['ThreshingDrum', 'Concave'], labels: ['drum', 'concave'] },
+  { t: 'Cleaning', x: 'The loose grain lands on a shaking sieve. A fan blows air up through it, so light chaff and dust are carried out the back while the heavier clean grain drops through.', cam: [[0.7, 1.4, 3.7], [-0.6, 0.86, 0.58]], cut: true, parts: ['CleaningFan', 'Sieve'], labels: ['fan', 'sieve'] },
+  { t: 'Storing', x: 'An auger gathers the clean grain and a paddle elevator lifts it into the grain tank, which holds the harvest until it is unloaded.', cam: [[-4.0, 4.3, -3.6], [-0.8, 1.5, -0.4]], cut: true, parts: ['GrainElevator', 'GrainFill', 'GrainCrossAuger'], labels: ['elevator', 'tank'], fill: 0.55 },
+  { t: 'Unloading', x: 'When the tank is full, a truck pulls up on the harvested side and the unloading auger swings out over it, emptying the tank in a minute or two.', cam: [[-8.8, 6.8, -7.8], [-0.4, 1.2, -2.6]], parts: ['UnloadBoomLift', 'Unload_VerticalTube'], labels: ['unload', 'tank'], unload: true, dur: 13.5 },
+  { t: 'Handling the straw', x: 'Threshed straw leaves the back of the drum. A chopper cuts it into short pieces and spreads it across the paddy, returning organic matter to the soil.', cam: [[-6.2, 2.3, 3.2], [-1.7, 0.85, 0.4]], cut: true, parts: ['ChopperRotor'], labels: ['chopper'] },
+  { t: 'Built for wet paddies', x: 'Instead of tyres, rice combines run on wide rubber tracks. They spread the machine’s weight so it can work in soft, wet paddy soil without sinking.', cam: [[1.8, 0.75, 4.6], [-0.3, 0.3, 0.7]], parts: ['Track_R', 'Track_L'], labels: ['tracks'] },
+  { t: 'One pass does it all', x: 'The combine works the paddy back and forth, turning on the headland at each end. Every stage runs at once: cut, thresh, clean and store the grain, and leave chopped straw behind.', cam: [[-9, 5.2, 5.5], [2, 0.8, 0]], parts: [], labels: [], drive: true, dur: 14 },
+];
+function startTour() {
+  stopTour(); resetField(true); rig.position.x = PARK_X; setDriving(false);
+  tour = { i: -1, T: 0, dur: 0 }; nextStep(); $('bTour').textContent = '■ Stop tour'; $('bTour').classList.add('on');
+}
+function nextStep() {
+  tour.i++; if (tour.i >= TOUR.length) { stopTour(true); return; }
+  const s = TOUR[tour.i]; tour.T = 0; tour.dur = s.dur || 8.5;
+  followYaw = !!s.drive; if (s.drive) setDriving(true, 0.9);
+  if (s.fill) fillLevel = Math.max(fillLevel, s.fill);
+  goCam(...s.cam, 2.0); setCutaway(!!s.cut); labelsOn = true; labelFilter = s.labels; syncButtons();
+  highlight(s.parts.map(byName));
+  const cap = $('caption'); cap.classList.remove('show');
+  setTimeout(() => { cap.querySelector('.step').textContent = `Step ${tour?.i + 1} of ${TOUR.length}`; cap.querySelector('.title').textContent = s.t; cap.querySelector('.text').textContent = s.x; if (captionsOn && tour) cap.classList.add('show'); }, 350);
+  if (s.unload) { fillLevel = Math.max(fillLevel, 0.85); setTimeout(() => tour && startUnload(), 1800); }
+}
+function stopTour(keepDriving) {
+  if (!tour) return; tour = null; highlight([]); labelFilter = null; labelsOn = false; $('caption').classList.remove('show');
+  $('bTour').textContent = '▶ Play guided tour'; $('bTour').classList.remove('on'); if (!keepDriving) setDriving(false); setCutaway(false); syncButtons();
+}
+
+// ---------------------------------------------------------------- actions
+function setDriving(on, speed) { driving = on; if (speed) targetSpeed = speed; else targetSpeed = +$('sSpeed').value; if (on && !running) { running = true; } syncButtons(); }
+function setCutaway(on) { cutaway = on; syncButtons(); }
+function startUnload() {
+  if (unloading) return; unloading = true; unloadT = 0; resumeAfterUnload = driving; driving = false;
+  pendingUnload = false;
+  // work out where the spout will be when the boom is swung out (always to the combine's right = the harvested side)
+  const pv = C.parts.unloadPivot, lf = C.parts.unloadLift; const q0 = pv.quaternion.clone(), q1 = lf.quaternion.clone();
+  pv.quaternion.setFromAxisAngle(V(0, 1, 0), 1.35); lf.quaternion.setFromAxisAngle(V(0, 0, 1), 0.14); rig.updateMatrixWorld(true);
+  const target = spout.getWorldPosition(V()); pv.quaternion.copy(q0); lf.quaternion.copy(q1); rig.updateMatrixWorld(true);
+  target.y = 0;
+  // the truck lines up parallel to the combine. Heading +x, its right side is stubble from earlier passes, so the truck
+  // drives up from behind along cut ground. Heading -x it waits on the bare headland and backs in from the field edge side.
+  const fwd = rigFwd.clone(); const ud = cart.userData;
+  cart.rotation.y = rig.rotation.y; ud.fwd = fwd.clone();
+  ud.to = target.clone(); ud.from = dirOf(lane) > 0 ? target.clone().addScaledVector(fwd, -20) : target.clone().addScaledVector(fwd, 22);
+  cart.position.copy(ud.from); cartLast.copy(cart.position);
+  ud.drain = Math.max(0.1, fillLevel / 3.9);
+  cartFill = 0.02; cart.visible = true; delete cart.userData.leaveT;
+  unloadAct.reset(); unloadAct.play();
+  syncButtons();
+}
+function requestUnload() {
+  if (unloading) return;
+  if (mode === 'lane' && (dirOf(lane) > 0 || rig.position.x <= X_START + 0.05)) startUnload();
+  else pendingUnload = true; // heading back toward the near headland: the right side is still standing crop, so wait for the row end
+}
+function endOfRow() {
+  if (dirOf(lane) < 0 && (fillLevel > 0.6 || pendingUnload || fillQueue.length)) {
+    if (fillQueue.length) return;                                   // wait on the headland until the last grain is in the tank
+    turnAfterUnload = true; startUnload(); return;
+  }
+  if (lane >= NLANES - 1) { resetField(!!tour); return; }          // field finished: start a fresh paddy
+  beginTurn();
+}
+function beginTurn() { mode = 'turn'; turnU = 0; turnDir = dirOf(lane); turnX = rig.position.x; }
+function resetField(instant) {
+  const doIt = () => {
+    resetRice(); clearLitter(); grainP.length = strawP.length = fallP.length = worldP.length = 0; grainAcc = strawAcc = 0;
+    lane = 0; mode = 'lane'; pendingUnload = turnAfterUnload = false; fillLevel = 0; fillQueue.length = 0;
+    rig.position.set(-8, 0.032, 0); rig.rotation.y = 0;
+    unloading = false; unloadAct.stop(); C.parts.unloadPivot.rotation.set(0, C.parts.boomPark, 0); C.parts.unloadLift.rotation.set(0, 0, 0);
+    cart.position.set(-60, 0, FIELD.z0 - 5); cart.visible = false; delete cart.userData.leaveT; resetting = false; syncButtons();
+  };
+  if (resetting) return; resetting = true;
+  if (instant) return doIt();
+  $('fade').style.opacity = 1; setTimeout(() => { doIt(); $('fade').style.opacity = 0; }, 480);
+}
+function syncButtons() {
+  $('bDrive').classList.toggle('on', driving); $('bRun').classList.toggle('on', running); $('bCut').classList.toggle('on', cutaway);
+  $('bLbl').classList.toggle('on', labelsOn); $('bUnload').classList.toggle('on', unloading); $('bOrbit').classList.toggle('on', orbit); $('bCap').classList.toggle('on', captionsOn);
+}
+$('bTour').onclick = () => tour ? stopTour() : startTour();
+$('bDrive').onclick = () => { stopTour(); setDriving(!driving); };
+$('bRun').onclick = () => { running = !running; if (!running) driving = false; syncButtons(); };
+$('bCut').onclick = () => setCutaway(!cutaway);
+$('bLbl').onclick = () => { labelsOn = !labelsOn; labelFilter = null; syncButtons(); };
+$('bUnload').onclick = () => requestUnload();
+$('bReset').onclick = () => { stopTour(); resetField(false); };
+$('bOrbit').onclick = () => { orbit = !orbit; syncButtons(); };
+$('bCap').onclick = () => { captionsOn = !captionsOn; if (!captionsOn) $('caption').classList.remove('show'); else if (tour) $('caption').classList.add('show'); syncButtons(); };
+$('bHide').onclick = () => document.body.classList.toggle('clean');
+$('sSpeed').oninput = (e) => { $('vSpeed').textContent = (+e.target.value).toFixed(1); if (!tour) targetSpeed = +e.target.value; };
+$('sTime').oninput = (e) => { timeScale = +e.target.value; $('vTime').textContent = timeScale.toFixed(2).replace(/0$/, '') + '×'; };
+$('cBody').oninput = (e) => { M.Paint_Body.color.set(e.target.value); M.Shell_Body.color.set(e.target.value); };
+$('cAcc').oninput = (e) => { M.Paint_Accent.color.set(e.target.value); M.Shell_Accent.color.set(e.target.value); };
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (k === 'h') document.body.classList.toggle('clean');
+  else if (k === ' ') { e.preventDefault(); $('bDrive').click(); }
+  else if (k === 'c') $('bCut').click(); else if (k === 'l') $('bLbl').click(); else if (k === 't') $('bTour').click(); else if (k === 'u') $('bUnload').click();
+  else if (/^[1-8]$/.test(k)) { stopTour(); followYaw = +k === 7 || +k === 8; if (+k === 8) setCutaway(true); goCam(...Object.values(CAMS)[+k - 1]); }
+});
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+syncButtons();
+
+// ---------------------------------------------------------------- loop
+const clock = new THREE.Clock();
+const SIM_CLAMP = +(new URLSearchParams(location.search).get('simclamp') || 0.05);
+const lastRig = rig.position.clone();
+function tick() {
+  const realDt = Math.min(clock.getDelta(), 0.5), rdt = Math.min(realDt, SIM_CLAMP), dt = rdt * timeScale;
+  // speed & motion
+  const want = driving ? (mode === 'turn' ? Math.min(targetSpeed, 0.7) : targetSpeed) : 0; curSpeed += (want - curSpeed) * Math.min(1, dt * 1.6);
+  if (Math.abs(curSpeed) < 0.002 && !driving) curSpeed = 0;
+  const yaw0 = rig.rotation.y;
+  let spL = curSpeed, spR = curSpeed;
+  if (mode === 'lane') {
+    const dir = dirOf(lane); rig.position.x += dir * curSpeed * dt; rig.position.z = lane * LANE_W; rig.rotation.y = dir > 0 ? 0 : Math.PI;
+    const atEnd = dir > 0 ? rig.position.x >= X_END : rig.position.x <= X_START;
+    if (atEnd && !unloading && !resetting) { if (dir > 0) rig.position.x = Math.min(rig.position.x, X_END + 0.5); else rig.position.x = Math.max(rig.position.x, X_START - 0.5); if (turnAfterUnload) { turnAfterUnload = false; if (lane >= NLANES - 1) resetField(!!tour); else beginTurn(); } else endOfRow(); }
+    if (pendingUnload && dir > 0 && !unloading) startUnload();
+  } else {
+    turnU += curSpeed * dt / (Math.PI * TURN_R);
+    const u = Math.min(1, turnU), sx = turnDir, cz = lane * LANE_W + TURN_R;
+    rig.position.x = turnX + sx * TURN_R * Math.sin(Math.PI * u); rig.position.z = cz - TURN_R * Math.cos(Math.PI * u);
+    rig.rotation.y = Math.atan2(-Math.sin(Math.PI * u), sx * Math.cos(Math.PI * u));
+    // crawler steering: the track on the inside of the turn slows, the outside one speeds up
+    const g = C.track.gauge, inner = curSpeed * (TURN_R - g) / TURN_R, outer = curSpeed * (TURN_R + g) / TURN_R;
+    if (sx > 0) { spL = inner; spR = outer; } else { spL = outer; spR = inner; }
+    if (u >= 1) { lane++; mode = 'lane'; rig.position.z = lane * LANE_W; rig.rotation.y = dirOf(lane) > 0 ? 0 : Math.PI; }
+  }
+  rigFwd.set(Math.cos(rig.rotation.y), 0, -Math.sin(rig.rotation.y));
+  let dYaw = rig.rotation.y - yaw0; dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
+  const cutN = running ? cutRice() : 0;
+  feedHold = cutN > 0 ? 0.6 : Math.max(0, feedHold - dt);
+  simTime += dt;
+  while (fillQueue.length && fillQueue[0].t <= simTime) fillLevel = Math.min(1, fillLevel + fillQueue.shift().a);
+  if (tour && running && !unloading) fillLevel = Math.min(1, fillLevel + dt * 0.004);
+
+  // tracks + wheels
+  lugOff[0] += spL * dt; lugOff[1] += spR * dt;
+  C.track.lugGroups.forEach((lg, side) => lg.children.forEach((o, i) => {
+    const p = C.track.trackPoint((i / C.track.lugs) * C.track.P - lugOff[side]);
+    o.position.set(p.x + Math.sin(p.a) * 0.016, p.y - Math.cos(p.a) * 0.016, 0); o.rotation.z = p.a;
+  }));
+  for (const w of C.wheels) w.obj.rotation.z -= (w.obj.name.endsWith('_L') ? spL : spR) * dt / w.r;
+  // machine mechanisms
+  working.timeScale = running ? 1 : 0;
+  mixer.update(dt);
+  const feeding = running && (cutN > 0 || feedHold > 0 || !!tour);
+  updateParticles(dt, feeding, cutN);
+  if (fillLevel >= 0.999 && !unloading && driving && mode === 'lane' && !pendingUnload) requestUnload();
+  // unloading
+  if (unloading) {
+    unloadT += dt; const ud = cart.userData;
+    const k = ease(Math.min(1, unloadT / 2.6)); cart.position.lerpVectors(ud.from, ud.to, k);
+    if (unloadT > 3.1 && unloadT < 7.2 && fillLevel > 0.001) {
+      const sp = spout.getWorldPosition(V());
+      for (let i = 0; i < Math.round(dt * 160); i++) if (worldP.length < 900) worldP.push({ p: sp.clone().add(V(rand(-.03, .03), 0, rand(-.03, .03))), v: V(rand(-.15, .15), rand(-0.6, -0.2), rand(-.15, .15)), floor: 1.05 + cartFill * 1.6 });
+      fillLevel = Math.max(0, fillLevel - dt * cart.userData.drain);
+    }
+    if (unloadT > 10.2) { unloading = false; cart.userData.leaveT = 0; if (resumeAfterUnload) driving = true; syncButtons(); }
+  }
+  if (cart.userData.leaveT !== undefined && !unloading) { const ud = cart.userData; ud.leaveT += dt; cart.position.addScaledVector(ud.fwd, dt * Math.min(5, ud.leaveT * 2.5)); if (ud.leaveT > 7 || cart.position.x > FIELD.x1 + 3) { cart.visible = false; delete ud.leaveT; } }
+  C.parts.fill.scale.y = Math.max(0.01, C.fillMax * fillLevel); C.parts.fill.visible = fillLevel > 0.004;
+  { const top = 0.86 + C.parts.fill.scale.y, hh = 0.32 * Math.sin(Math.PI * Math.min(1, fillLevel)) + 0.04 * (fillLevel > 0.01 ? 1 : 0);
+    heap.scale.set(1, Math.max(0.001, hh), 0.95); heap.position.set(-0.72, Math.min(top + hh / 2, 2.1 - hh / 2), -0.5); heap.visible = fillLevel > 0.01; }
+  const cg = cart.userData.grain; cg.scale.y = cartFill * 1.6; cg.position.y = 1.05 + cartFill * 0.8;
+  if (cart.userData.fwd) { const dx = cart.position.clone().sub(cartLast).dot(cart.userData.fwd); if (Math.abs(dx) < 5) for (const w of truckWheels) w.rotation.z -= dx / 0.5; } cartLast.copy(cart.position);
+  // cutaway fade
+  cutT += ((cutaway ? 1 : 0) - cutT) * Math.min(1, rdt * 4);
+  for (const m of shellMats) { m.opacity = 1 - cutT * 0.9; m.depthWrite = cutT < 0.5; }
+  for (const o of C.shellMeshes) o.castShadow = cutT < 0.5;
+  // highlight pulse
+  const pulse = 0.35 + 0.35 * Math.sin(performance.now() * 0.006);
+  for (const m of hiMats) { m.emissiveIntensity = pulse; if (m.userData.shell) { m.opacity = 1 - cutT * 0.9; m.depthWrite = cutT < 0.5; } }
+  // camera follows the machine
+  const d = rig.position.clone().sub(lastRig); camera.position.add(d); controls.target.add(d); lastRig.copy(rig.position);
+  if (followYaw && dYaw && !camTween) for (const p of [camera.position, controls.target]) { const o = p.clone().sub(rig.position).applyAxisAngle(V(0, 1, 0), dYaw); p.copy(rig.position).add(o); }
+  if (camTween) {
+    camTween.T += realDt; const k = ease(Math.min(1, camTween.T / camTween.dur));
+    camera.position.lerpVectors(camTween.p0, camTween.p1.clone().add(rig.position).setY(camTween.p1.y), k);
+    controls.target.lerpVectors(camTween.t0, camTween.t1.clone().add(rig.position).setY(camTween.t1.y), k);
+    camTween.p0.add(d); camTween.t0.add(d);
+    if (camTween.T >= camTween.dur) camTween = null;
+  }
+  if (orbit && !camTween) { const off = camera.position.clone().sub(controls.target); off.applyAxisAngle(V(0, 1, 0), realDt * 0.18); camera.position.copy(controls.target).add(off); }
+  controls.update();
+  // tour timing
+  if (tour) { tour.T += realDt; if (tour.T > tour.dur) nextStep(); }
+  // sun follows
+  sun.position.copy(rig.position).add(SUN_OFF); sun.target.position.copy(rig.position);
+  // hud
+  $('pass').textContent = Math.min(NLANES, lane + 1); $('note').textContent = unloading ? 'Unloading into truck' : pendingUnload ? 'Unload at end of row' : mode === 'turn' ? 'Turning on headland' : '';
+  $('tankPct').textContent = Math.round(fillLevel * 100) + '%'; $('tankBar').style.width = (fillLevel * 100) + '%'; $('spd').textContent = curSpeed.toFixed(1);
+  updateLabels();
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+$('loading').remove();
+tick();
+window.__combine = { C, startTour, jump(x, l, f) { lane = l; mode = 'lane'; rig.position.set(x, 0.032, l * LANE_W); rig.rotation.y = dirOf(l) > 0 ? 0 : Math.PI; if (f !== undefined) fillLevel = f; },  tourStep(i) { if (!tour) startTour(); tour.i = i - 1; nextStep(); }, setDriving, setCutaway, goCam, CAMS, startUnload, get counts() { return { clumpsA, clumpsB }; }, get state() { return { x: +rig.position.x.toFixed(2), z: +rig.position.z.toFixed(2), lane, mode, fillLevel: +fillLevel.toFixed(3), unloading, pendingUnload, truck: cart.visible ? cart.position.toArray().map(n => +n.toFixed(1)) : null }; }, setLabels(v) { labelsOn = v; syncButtons(); } };
+</script>
+</body>
+</html>
