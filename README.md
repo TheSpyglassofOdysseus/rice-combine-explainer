@@ -2,6 +2,10 @@
 
 A procedural 3D rice combine harvester built in three.js, plus an interactive viewer used to make a rice-harvesting explainer video.
 
+**Live viewer:** https://thespyglassofodysseus.github.io/rice-combine-explainer/
+
+**Download the model:** [Rice_Combine_Harvester.glb](https://github.com/TheSpyglassofOdysseus/rice-combine-explainer/raw/main/dist/Rice_Combine_Harvester.glb)
+
 ![Combine in the paddy](docs/hero.png)
 
 The machine is a crawler-type, full-feed rice combine. Its layout follows reference footage of a combine working a paddy in northern Thailand: open operator seat with a sun canopy, dark steel header, white body, and rubber tracks. It carries no brand names or badges.
@@ -16,7 +20,8 @@ The 3D model and viewer were generated with [Claude](https://claude.ai) (Anthrop
 | `src/viewer.tpl.html` | The explainer viewer template: paddy field, harvesting simulation, cutaway, labels, guided tour. |
 | `dist/Rice_Combine_Harvester.glb` | The exported model (about 26k triangles, 3 animation clips). Opens in Blender or any glTF viewer. |
 | `dist/Rice_Combine_Explainer.html` | The built viewer: a single self-contained page that loads three.js from jsDelivr. |
-| `tools/build.py` | Inlines `src/combine.js` into the viewer template and writes `dist/Rice_Combine_Explainer.html`. |
+| `index.html` | The same page, at the repo root so GitHub Pages serves it as the live viewer. |
+| `tools/build.py` | Inlines `src/combine.js` into the viewer template and writes `dist/Rice_Combine_Explainer.html` and `index.html`. |
 | `tools/export.mjs` | Builds the model in Node and exports the GLB. |
 | `tools/screenshot.py` | Headless Playwright screenshots of the viewer, used to check changes. |
 
@@ -51,13 +56,14 @@ Units are metres, with +X forward, +Y up and +Z to the machine's left. The machi
 ![Threshing cutaway](docs/threshing-cutaway.png)
 
 - **Guided tour** (10 captioned steps): gathering, cutting, conveying, threshing, cleaning, storing, unloading, straw handling, tracks, and the whole machine harvesting.
-- **Harvest**: the combine works the paddy in 4 back-and-forth passes and turns on the headland at each end. During a turn, the inside track slows and the outside one speeds up.
-- **Grain tank**: it starts empty and fills to exactly 100% over two passes; each cut clump adds a share of the tank. It then unloads on the bare headland: the truck backs in, fills, and leaves without driving over standing crop. If the tank fills on a pass heading away from the near headland, the truck drives up behind over rows already harvested.
+- **Harvest**: the route follows the reference footage. A strip of standing rice has harvested stubble on both sides, and the combine works around it: up one edge, across the headland, back down the other edge, always turning left. That keeps the standing crop on its left and harvested ground on its right. It drives straight over the low grass bunds that divide the paddy, and drops the straw in a neat row behind it. During the arcs of each turn, the inside track slows and the outside one speeds up.
+- **Grain tank**: it starts empty and fills to exactly 100% over two passes, because each clump that's cut adds its share of the tank. Then the truck comes up behind the combine on the stubble, the auger swings out to the right, and the tank empties. Passes 3 and 4 fill it again.
 - **Cutaway**: the skin panels fade so grain can be seen moving from the cutter bar through the drum and elevator into the tank, while chopped straw drops out the back.
 - **Cameras**: Hero, Front, Left, Right, Rear, Top, Chase and Tank (keys `1`–`8`). Chase and Tank turn with the machine.
-- **Recording**: press `H` to hide all UI. The slow-motion slider and the caption toggle help with clean takes.
+- **Record** (`R`): saves the 3D view straight to a video file (H.264 MP4 in Chrome and Edge, WebM elsewhere), with none of the controls in it. **16:9 frame** records at 1920×1080 whatever the window shape, and **Burn in labels & captions** draws the part labels and tour captions into the video. The Claude preview blocks downloads, so record from the live viewer or a local copy of the HTML file.
+- **Hide UI** (`H`) hides the controls for screen capture. The slow-motion slider and the caption toggle help with clean takes.
 
-Keyboard: `Space` harvest · `C` cutaway · `L` labels · `T` tour · `U` unload · `H` hide UI.
+Keyboard: `Space` harvest · `C` cutaway · `L` labels · `T` tour · `U` unload · `R` record · `H` hide UI.
 
 ![Tank cutaway](docs/tank-cutaway.png)
 

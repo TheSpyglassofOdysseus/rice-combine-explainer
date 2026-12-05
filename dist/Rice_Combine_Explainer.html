@@ -10,6 +10,14 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d6dc; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); }
   #app { position: fixed; inset: 0; }
   #app canvas { display: block; }
+  #app.framed { display: grid; place-items: center; background: #000; }
+  .chk { display: flex; align-items: center; gap: 7px; color: var(--mut); font-size: 12px; margin: 6px 0 0; cursor: pointer; }
+  .chk input { accent-color: var(--acc); }
+  button.rec.on { background: #c62828; border-color: #c62828; }
+  #recNote { font-size: 11.5px; color: var(--mut); margin-top: 6px; line-height: 1.45; }
+  #recNote a { color: #f0a46e; }
+  #recBadge { display: none; color: #ff5a5a; font-weight: 700; }
+  body.recording #recBadge { display: inline; }
   #ui { position: fixed; top: 12px; left: 12px; width: 268px; max-height: calc(100% - 24px); overflow: auto; background: var(--bg); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 13px; }
   #ui h1 { font-size: 15px; margin: 0 0 2px; letter-spacing: .2px; }
   #ui .sub { color: var(--mut); font-size: 12px; margin-bottom: 10px; }
@@ -57,7 +65,7 @@
 <div id="loading">Loading 3D scene…</div>
 <div id="labels"></div>
 <div id="caption"><div class="step"></div><div class="title"></div><div class="text"></div></div>
-<div id="status">Pass <b id="pass">1</b>/4 · Tank <b id="tankPct">15%</b> · <b id="spd">0.0</b> m/s<div class="bar"><i id="tankBar"></i></div><div id="note" style="margin-top:4px;color:#e8a35a"></div></div>
+<div id="status"><span id="recBadge">● REC <span id="recTime">0:00</span> · </span>Pass <b id="pass">1</b>/4 · Tank <b id="tankPct">15%</b> · <b id="spd">0.0</b> m/s<div class="bar"><i id="tankBar"></i></div><div id="note" style="margin-top:4px;color:#e8a35a"></div></div>
 <div id="ui">
   <h1>Rice Combine Harvester</h1>
   <div class="sub">Crawler-type, full-feed · explainer rig</div>
@@ -80,8 +88,11 @@
   <div class="colors">Body <input type="color" id="cBody" value="#e9e5dc"> Accent <input type="color" id="cAcc" value="#d84a1b"></div>
   <div class="row" style="margin-top:6px"><button id="bCap" class="on">Tour captions</button></div>
   <h2>Recording</h2>
-  <div class="row"><button id="bHide">Hide UI (H)</button></div>
-  <div class="hint">Drag to orbit · scroll to zoom · right-drag to pan.<br><kbd>H</kbd> hide UI for clean recording · <kbd>Space</kbd> harvest · <kbd>C</kbd> cutaway · <kbd>L</kbd> labels · <kbd>T</kbd> tour · <kbd>1</kbd>–<kbd>8</kbd> cameras</div>
+  <div class="row"><button id="bRec" class="rec">● Record (R)</button><button id="bHide">Hide UI (H)</button></div>
+  <label class="chk"><input type="checkbox" id="cFrame" checked> 16:9 frame, 1920×1080</label>
+  <label class="chk"><input type="checkbox" id="cBurn" checked> Burn in labels &amp; captions</label>
+  <div id="recNote">Records only the 3D view to a video file. The Claude preview blocks downloads, so record from the <a href="https://thespyglassofodysseus.github.io/rice-combine-explainer/" target="_blank" rel="noopener">public viewer</a> or the HTML file.</div>
+  <div class="hint">Drag to orbit · scroll to zoom · right-drag to pan.<br><kbd>R</kbd> record · <kbd>H</kbd> hide UI · <kbd>Space</kbd> harvest · <kbd>C</kbd> cutaway · <kbd>L</kbd> labels · <kbd>T</kbd> tour · <kbd>1</kbd>–<kbd>8</kbd> cameras</div>
 </div>
 <div id="fade"></div>
 
@@ -640,27 +651,34 @@ scene.add(sun, sun.target);
 const SUN_OFF = new THREE.Vector3(9, 15, 11);
 
 // ---------------------------------------------------------------- landscape (northern Thai paddy country)
-const FIELD = { x0: -4, x1: 46, z0: -6, z1: 7.7 };
+const FIELD = { x0: -4, x1: 46, z0: -6, z1: 7.7, zt: 12.6 }; // crop stands between PRECUT_Z and z1; z0..zt is the whole paddy
 const PARK_X = -15.5; // tour parks the machine on the headland so close-up cameras are clear of the crop
-const PRECUT_Z = -1.1; // earlier passes: everything on the combine's right is already harvested stubble
-const LANE_W = 2.2, NLANES = 4, TURN_R = LANE_W / 2;       // four passes, back and forth, turning on the headlands
+const PRECUT_Z = -1.1, PRECUT_TOP = 7.72; // the rest of the paddy (both sides of the strip) is already harvested stubble
+const CROSS_BUNDS = [11, 28.5];            // low grass bunds across the paddy; the combine drives straight over them
+const LANE_W = 2.2, TURN_R = LANE_W / 2;
+// Route from the reference footage: work around the strip, up one edge and back down the other, always turning left,
+// so the standing crop is on the combine's left and harvested stubble (where the truck can drive) is on its right.
+const ROUTE = [{ z: 0, d: 1 }, { z: 3 * LANE_W, d: -1 }, { z: LANE_W, d: 1 }, { z: 2 * LANE_W, d: -1 }];
+const NLANES = ROUTE.length;
 const X_END = FIELD.x1 + 1.2, X_START = FIELD.x0 - 3.6;     // where the combine turns (and unloads, on the near headland)
 {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshStandardMaterial({ color: 0x8f8455, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-  const paddy = new THREE.Mesh(new THREE.PlaneGeometry(FIELD.x1 - FIELD.x0 + 6, FIELD.z1 - FIELD.z0 + 4), new THREE.MeshStandardMaterial({ color: 0x6b5a3a, roughness: 0.95 }));
-  paddy.rotation.x = -Math.PI / 2; paddy.position.set((FIELD.x0 + FIELD.x1) / 2, 0.004, 0); paddy.receiveShadow = true; scene.add(paddy);
+  const paddy = new THREE.Mesh(new THREE.PlaneGeometry(FIELD.x1 - FIELD.x0 + 6, FIELD.zt - FIELD.z0 + 4), new THREE.MeshStandardMaterial({ color: 0x6b5a3a, roughness: 0.95 }));
+  paddy.rotation.x = -Math.PI / 2; paddy.position.set((FIELD.x0 + FIELD.x1) / 2, 0.004, (FIELD.z0 + FIELD.zt) / 2); paddy.receiveShadow = true; scene.add(paddy);
   // the harvested strip reads lighter (stubble + dried straw)
   const stub = new THREE.Mesh(new THREE.PlaneGeometry(FIELD.x1 - FIELD.x0 + 1, PRECUT_Z - FIELD.z0 + 0.6), new THREE.MeshStandardMaterial({ color: 0x8d7b4c, roughness: 1 }));
   stub.rotation.x = -Math.PI / 2; stub.position.set((FIELD.x0 + FIELD.x1) / 2, 0.006, (FIELD.z0 - 0.6 + PRECUT_Z) / 2); stub.receiveShadow = true; scene.add(stub);
+  const stub2 = stub.clone(); stub2.geometry = new THREE.PlaneGeometry(FIELD.x1 - FIELD.x0 + 1, FIELD.zt - PRECUT_TOP + 0.6); stub2.position.z = (PRECUT_TOP + FIELD.zt + 0.6) / 2; scene.add(stub2);
   const plots = [[-30, -40, 0xc9b25e], [70, -40, 0xa7a052], [20, -38, 0xcfb866], [-30, 34, 0xc4ae5e], [20, 30, 0x9fa452], [72, 32, 0xd0b866], [-60, 0, 0xb5a858], [100, 0, 0xc8b25f], [-60, 40, 0x8fa04c], [100, -40, 0xc9b25e]];
   for (const [x, z, c] of plots) { const p = new THREE.Mesh(new THREE.PlaneGeometry(46, 26), new THREE.MeshStandardMaterial({ color: c, roughness: 1 })); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.003, z); p.receiveShadow = true; scene.add(p); }
   // grass bunds
   const bm = new THREE.MeshStandardMaterial({ color: 0x6f9440, roughness: 1 });
   const bund = (w, d, x, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.28, d), bm); b.position.set(x, 0.1, z); b.receiveShadow = true; b.castShadow = true; scene.add(b); };
-  { const xa = FIELD.x0 - 0.5, xb = FIELD.x1 + 6.5; bund(xb - xa, 0.5, (xa + xb) / 2, FIELD.z0 - 2.2); bund(xb - xa, 0.5, (xa + xb) / 2, FIELD.z1 + 2.2); }
+  { const xa = FIELD.x0 - 0.5, xb = FIELD.x1 + 6.5; bund(xb - xa, 0.5, (xa + xb) / 2, FIELD.z0 - 2.2); bund(xb - xa, 0.5, (xa + xb) / 2, FIELD.zt + 2.2); }
   for (const z of [-27, 17, 45]) bund(300, 0.6, 20, z);
   for (const x of [-48, FIELD.x1 + 6.5, 95]) bund(0.6, 120, x, 0);
+  for (const x of CROSS_BUNDS) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.07, FIELD.zt - FIELD.z0 + 0.4), bm); b.position.set(x, 0.03, (FIELD.z0 + FIELD.zt) / 2); b.receiveShadow = true; scene.add(b); }
   // farm track
   const road = new THREE.Mesh(new THREE.PlaneGeometry(900, 4), new THREE.MeshStandardMaterial({ color: 0xa59272, roughness: 1 }));
   road.rotation.x = -Math.PI / 2; road.position.set(0, 0.006, FIELD.z0 - 5); road.receiveShadow = true; scene.add(road);
@@ -745,7 +763,9 @@ function riceClumpGeometry() {
   return out;
 }
 const SPACING_X = 0.28, SPACING_Z = 0.3, STUB = 0.55;
-const COLS = Math.floor((FIELD.x1 - FIELD.x0) / SPACING_X), ROWS = Math.floor((FIELD.z1 - FIELD.z0) / SPACING_Z);
+const COLS = Math.floor((FIELD.x1 - FIELD.x0) / SPACING_X), ROWS = Math.floor((FIELD.zt - FIELD.z0) / SPACING_Z);
+const isPrecut = (p) => p.z < PRECUT_Z || p.z > PRECUT_TOP;
+const onBund = (p) => CROSS_BUNDS.some(x => Math.abs(p.x - x) < 0.32);
 const rice = new THREE.InstancedMesh(riceClumpGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 }), COLS * ROWS);
 rice.receiveShadow = true; rice.frustumCulled = false; scene.add(rice);
 const riceBase = []; const riceCut = new Uint8Array(COLS * ROWS);
@@ -756,7 +776,8 @@ const riceBase = []; const riceCut = new Uint8Array(COLS * ROWS);
     p.set(FIELD.x0 + i * SPACING_X + rand(-.05, .05), 0, FIELD.z0 + j * SPACING_Z + rand(-.04, .04));
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand(0, Math.PI * 2)); const k = rand(0.85, 1.15); s.set(k, k * rand(0.92, 1.08), k);
     riceBase.push({ p: p.clone(), q: q.clone(), s: s.clone() });
-    if (p.z < PRECUT_Z) { riceCut[idx] = 2; m.compose(p, q, new THREE.Vector3(s.x, s.y * 0.17, s.z)); } else m.compose(p, q, s);
+    if (onBund(p)) { riceCut[idx] = 3; m.makeScale(0, 0, 0); }
+    else if (isPrecut(p)) { riceCut[idx] = 2; m.compose(p, q, new THREE.Vector3(s.x, s.y * 0.17, s.z)); } else m.compose(p, q, s);
     rice.setMatrixAt(idx, m);
     c.setHSL(rand(0.12, 0.16), rand(0.38, 0.55), rand(0.52, 0.62)); c.multiplyScalar(1.55); riceBase[riceBase.length - 1].c = c.clone();
     rice.setColorAt(idx, riceCut[idx] ? c.clone().multiplyScalar(STUB) : c);
@@ -764,15 +785,16 @@ const riceBase = []; const riceCut = new Uint8Array(COLS * ROWS);
 }
 function resetRice() {
   const m = new THREE.Matrix4();
-  for (let i = 0; i < riceBase.length; i++) { const b = riceBase[i]; const pre = b.p.z < PRECUT_Z; m.compose(b.p, b.q, pre ? new THREE.Vector3(b.s.x, b.s.y * 0.17, b.s.z) : b.s); rice.setMatrixAt(i, m); riceCut[i] = pre ? 2 : 0; rice.setColorAt(i, pre ? b.c.clone().multiplyScalar(STUB) : b.c); }
+  for (let i = 0; i < riceBase.length; i++) { const b = riceBase[i]; if (riceCut[i] === 3) continue; const pre = isPrecut(b.p); m.compose(b.p, b.q, pre ? new THREE.Vector3(b.s.x, b.s.y * 0.17, b.s.z) : b.s); rice.setMatrixAt(i, m); riceCut[i] = pre ? 2 : 0; rice.setColorAt(i, pre ? b.c.clone().multiplyScalar(STUB) : b.c); }
   rice.instanceColor.needsUpdate = true; rice.instanceMatrix.needsUpdate = true; cutCol = 0;
 }
 let cutCol = 0;
 const fillQueue = []; let simTime = 0;
-const LOAD_SPLIT_Z = 1 * LANE_W + 1.13;   // passes 1-2 cover z <= this, passes 3-4 the rest
+// which pass cuts each clump decides which tank-load it belongs to (passes 1-2 = load A, passes 3-4 = load B)
+const passOf = (z) => ROUTE.findIndex(r => Math.abs(z - r.z) <= 1.13);
 let clumpsA = 0, clumpsB = 0;
-for (const b of riceBase) { if (b.p.z < PRECUT_Z) continue; if (b.p.z <= LOAD_SPLIT_Z) clumpsA++; else clumpsB++; }
-const fillPerClump = (z) => 1 / (z <= LOAD_SPLIT_Z ? clumpsA : clumpsB);
+for (let i = 0; i < riceBase.length; i++) { if (riceCut[i]) continue; if (passOf(riceBase[i].p.z) < 2) clumpsA++; else clumpsB++; }
+const fillPerClump = (z) => 1 / (passOf(z) < 2 ? clumpsA : clumpsB);
 const _hb = new THREE.Vector3(), _inv = new THREE.Matrix4();
 const HB = { x0: 1.55, x1: 2.8, hw: 1.13 }; // header cutting zone in combine-local coordinates
 function cutRice() {
@@ -890,7 +912,16 @@ litter.frustumCulled = false; litter.receiveShadow = true; scene.add(litter);
 let litterIdx = 0; const hideM = new THREE.Matrix4().makeScale(0, 0, 0);
 function clearLitter() { for (let i = 0; i < LITTER_N; i++) litter.setMatrixAt(i, hideM); litter.instanceMatrix.needsUpdate = true; }
 clearLitter();
-function dropLitter(p) { const m = new THREE.Matrix4().compose(V(p.x, 0.012, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rand(0, 6.28), rand(-.2, .2))), V(1, 1, 1)); litter.setMatrixAt(litterIdx, m); litterIdx = (litterIdx + 1) % LITTER_N; litter.instanceMatrix.needsUpdate = true; }
+// windrows left by the earlier passes on the harvested stubble either side of the strip
+{
+  const rows = [PRECUT_Z - LANE_W + 0.58, PRECUT_Z - 2 * LANE_W + 0.58, PRECUT_TOP + LANE_W - 0.58, PRECUT_TOP + 2 * LANE_W - 0.58];
+  const n = rows.length * Math.floor((FIELD.x1 - FIELD.x0) / 0.07);
+  const old = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 0.012, 0.012), new THREE.MeshStandardMaterial({ color: 0xcdbb84, roughness: 1 }), n);
+  old.receiveShadow = true; old.frustumCulled = false; let k = 0; const m = new THREE.Matrix4();
+  for (const z of rows) for (let x = FIELD.x0; x < FIELD.x1 && k < n; x += 0.07) { m.compose(V(x + rand(-.05, .05), 0.012, z + rand(-.22, .22)), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rand(-0.6, 0.6), rand(-.2, .2))), V(1, 1, 1)); old.setMatrixAt(k++, m); }
+  old.count = k; scene.add(old);
+}
+function dropLitter(p, yaw = rand(0, 6.28)) { const m = new THREE.Matrix4().compose(V(p.x, 0.012, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw + rand(-0.6, 0.6), rand(-.2, .2))), V(1, 1, 1)); litter.setMatrixAt(litterIdx, m); litterIdx = (litterIdx + 1) % LITTER_N; litter.instanceMatrix.needsUpdate = true; }
 
 const tmpV = new THREE.Vector3();
 let grainAcc = 0, strawAcc = 0;
@@ -913,14 +944,14 @@ function updateParticles(dt, feeding, cutN) {
     const p = strawP[i]; p.d += speed * 0.8 * dt;
     if (p.d >= p.P.len) {
       strawP.splice(i, 1);
-      if (fallP.length < 600) { const w = rig.localToWorld(p.P.pts[p.P.pts.length - 1].clone()); const side = V(-rigFwd.z, 0, rigFwd.x).multiplyScalar(rand(-0.8, 0.8)); fallP.push({ p: w, v: rigFwd.clone().multiplyScalar(curSpeed - rand(0.8, 2.2)).add(side).setY(rand(0.2, 1.2)) }); }
+      if (fallP.length < 600) { const w = rig.localToWorld(p.P.pts[p.P.pts.length - 1].clone()); const side = V(-rigFwd.z, 0, rigFwd.x).multiplyScalar(rand(-0.22, 0.22)); fallP.push({ p: w, yaw: rig.rotation.y, v: rigFwd.clone().multiplyScalar(curSpeed - rand(0.3, 0.9)).add(side).setY(rand(0.1, 0.6)) }); }
     }
   }
   for (let i = 0; i < STRAW_N; i++) { if (i < strawP.length) { samplePath(strawP[i].P, strawP[i].d, tmpV); sp[i * 3] = tmpV.x; sp[i * 3 + 1] = tmpV.y; sp[i * 3 + 2] = tmpV.z; } else sp[i * 3 + 1] = 9999; }
   strawPts.geometry.attributes.position.needsUpdate = true;
   // falling straw (world space)
   const fp = fallPts.geometry.attributes.position.array;
-  for (let i = fallP.length - 1; i >= 0; i--) { const f = fallP[i]; f.v.y -= 9.8 * dt; f.v.x *= 0.98; f.p.addScaledVector(f.v, dt); if (f.p.y <= 0.02) { dropLitter(f.p); fallP.splice(i, 1); } }
+  for (let i = fallP.length - 1; i >= 0; i--) { const f = fallP[i]; f.v.y -= 9.8 * dt; f.v.x *= 0.98; f.p.addScaledVector(f.v, dt); if (f.p.y <= 0.02) { dropLitter(f.p, f.yaw); fallP.splice(i, 1); } }
   for (let i = 0; i < 600; i++) { if (i < fallP.length) { fp[i * 3] = fallP[i].p.x; fp[i * 3 + 1] = fallP[i].p.y; fp[i * 3 + 2] = fallP[i].p.z; } else fp[i * 3 + 1] = 9999; }
   fallPts.geometry.attributes.position.needsUpdate = true;
   // unloading stream (world space)
@@ -935,7 +966,8 @@ let fillLevel = 0, driving = false, running = true, cutaway = false, cutT = 0, l
 let targetSpeed = 1.1, curSpeed = 0, timeScale = 1, unloading = false, unloadT = 0, resumeAfterUnload = false;
 let lane = 0, mode = 'lane', turnU = 0, turnDir = 1, turnX = 0, pendingUnload = false, turnAfterUnload = false, followYaw = false;
 const lugOff = [0, 0]; const rigFwd = new THREE.Vector3(1, 0, 0);
-const dirOf = (l) => (l % 2 === 0 ? 1 : -1);
+const dirOf = (l) => ROUTE[Math.min(l, NLANES - 1)].d, laneZ = (l) => ROUTE[Math.min(l, NLANES - 1)].z;
+let turnD = 0, turnZa = 0, turnZb = 0, turnSz = 1, turnL = 0;
 let camTween = null, tour = null, captionsOn = true, resetting = false, feedHold = 0;
 const shellMats = [M.Shell_Body, M.Shell_Accent, M.Shell_Dark];
 shellMats.forEach(m => { m.transparent = true; m.opacity = 1; });
@@ -944,7 +976,7 @@ shellMats.forEach(m => { m.transparent = true; m.opacity = 1; });
 const LABELS = [
   ['dividers', 'Crop dividers'], ['reel', 'Reel'], ['cutter', 'Cutter bar'], ['headerAuger', 'Header auger'], ['feeder', 'Feeder conveyor'],
   ['drum', 'Threshing drum'], ['concave', 'Concave grate'], ['fan', 'Cleaning fan'], ['sieve', 'Shaking sieve'], ['elevator', 'Grain elevator'],
-  ['tank', 'Grain tank'], ['unload', 'Unloading auger'], ['chopper', 'Straw chopper'], ['tracks', 'Rubber tracks'], ['cab', 'Operator station'],
+  ['tank', 'Grain tank'], ['unload', 'Unloading auger'], ['chopper', 'Straw outlet'], ['tracks', 'Rubber tracks'], ['cab', 'Operator station'],
 ];
 const labelEls = {};
 const INTERNAL = ['drum', 'concave', 'fan', 'sieve'];
@@ -954,15 +986,15 @@ LABELS.forEach(([k, t], i) => {
 });
 let labelFilter = null;
 function updateLabels() {
-  const w = innerWidth, h = innerHeight;
+  const r = renderer.domElement.getBoundingClientRect(), w = r.width, h = r.height;
   for (const [k, L] of Object.entries(labelEls)) {
     const show = labelsOn && (labelFilter ? labelFilter.includes(k) : (cutaway || !INTERNAL.includes(k)));
     const a = L.a.clone();
     if (k === 'tracks') a.z = Math.abs(a.z) * Math.sign(rig.worldToLocal(camera.position.clone()).z || 1);
     const p = rig.localToWorld(a).project(camera);
     const vis = show && p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
-    L.el.style.opacity = vis ? 1 : 0;
-    if (vis) { L.el.style.left = ((p.x + 1) / 2 * w) + 'px'; L.el.style.top = ((1 - p.y) / 2 * h + 4) + 'px'; }
+    L.el.style.opacity = vis ? 1 : 0; L.vis = vis; L.u = (p.x + 1) / 2; L.v = (1 - p.y) / 2;
+    if (vis) { L.el.style.left = (r.left + L.u * w) + 'px'; L.el.style.top = (r.top + L.v * h + 4) + 'px'; }
   }
 }
 
@@ -999,9 +1031,9 @@ const TOUR = [
   { t: 'Cleaning', x: 'The loose grain lands on a shaking sieve. A fan blows air up through it, so light chaff and dust are carried out the back while the heavier clean grain drops through.', cam: [[0.7, 1.4, 3.7], [-0.6, 0.86, 0.58]], cut: true, parts: ['CleaningFan', 'Sieve'], labels: ['fan', 'sieve'] },
   { t: 'Storing', x: 'An auger gathers the clean grain and a paddle elevator lifts it into the grain tank, which holds the harvest until it is unloaded.', cam: [[-4.0, 4.3, -3.6], [-0.8, 1.5, -0.4]], cut: true, parts: ['GrainElevator', 'GrainFill', 'GrainCrossAuger'], labels: ['elevator', 'tank'], fill: 0.55 },
   { t: 'Unloading', x: 'When the tank is full, a truck pulls up on the harvested side and the unloading auger swings out over it, emptying the tank in a minute or two.', cam: [[-8.8, 6.8, -7.8], [-0.4, 1.2, -2.6]], parts: ['UnloadBoomLift', 'Unload_VerticalTube'], labels: ['unload', 'tank'], unload: true, dur: 13.5 },
-  { t: 'Handling the straw', x: 'Threshed straw leaves the back of the drum. A chopper cuts it into short pieces and spreads it across the paddy, returning organic matter to the soil.', cam: [[-6.2, 2.3, 3.2], [-1.7, 0.85, 0.4]], cut: true, parts: ['ChopperRotor'], labels: ['chopper'] },
+  { t: 'Handling the straw', x: 'Threshed straw leaves the back of the drum. Some machines chop it, but many drop it in a neat row behind them. Those are the straight straw lines you see across a harvested paddy.', cam: [[-6.2, 2.3, 3.2], [-1.7, 0.85, 0.4]], cut: true, parts: ['ChopperRotor'], labels: ['chopper'] },
   { t: 'Built for wet paddies', x: 'Instead of tyres, rice combines run on wide rubber tracks. They spread the machine’s weight so it can work in soft, wet paddy soil without sinking.', cam: [[1.8, 0.75, 4.6], [-0.3, 0.3, 0.7]], parts: ['Track_R', 'Track_L'], labels: ['tracks'] },
-  { t: 'One pass does it all', x: 'The combine works the paddy back and forth, turning on the headland at each end. Every stage runs at once: cut, thresh, clean and store the grain, and leave chopped straw behind.', cam: [[-9, 5.2, 5.5], [2, 0.8, 0]], parts: [], labels: [], drive: true, dur: 14 },
+  { t: 'One pass does it all', x: 'The combine works around the strip of standing rice, up one edge and back down the other, always turning left so the harvested side stays on its right. Every stage runs at once.', cam: [[-9, 5.2, 5.5], [2, 0.8, 0]], parts: [], labels: [], drive: true, dur: 14 },
 ];
 function startTour() {
   stopTour(); resetField(true); rig.position.x = PARK_X; setDriving(false);
@@ -1038,7 +1070,7 @@ function startUnload() {
   // drives up from behind along cut ground. Heading -x it waits on the bare headland and backs in from the field edge side.
   const fwd = rigFwd.clone(); const ud = cart.userData;
   cart.rotation.y = rig.rotation.y; ud.fwd = fwd.clone();
-  ud.to = target.clone(); ud.from = dirOf(lane) > 0 ? target.clone().addScaledVector(fwd, -20) : target.clone().addScaledVector(fwd, 22);
+  ud.to = target.clone(); ud.from = target.clone().addScaledVector(fwd, -20); // always up from behind, along stubble on the combine's right
   cart.position.copy(ud.from); cartLast.copy(cart.position);
   ud.drain = Math.max(0.1, fillLevel / 3.9);
   cartFill = 0.02; cart.visible = true; delete cart.userData.leaveT;
@@ -1047,8 +1079,8 @@ function startUnload() {
 }
 function requestUnload() {
   if (unloading) return;
-  if (mode === 'lane' && (dirOf(lane) > 0 || rig.position.x <= X_START + 0.05)) startUnload();
-  else pendingUnload = true; // heading back toward the near headland: the right side is still standing crop, so wait for the row end
+  if (mode === 'lane') startUnload();   // the right side is always harvested ground, so the truck can come up any time
+  else pendingUnload = true;           // mid-turn: unload once the machine is back on a straight pass
 }
 function endOfRow() {
   if (dirOf(lane) < 0 && (fillLevel > 0.6 || pendingUnload || fillQueue.length)) {
@@ -1058,7 +1090,7 @@ function endOfRow() {
   if (lane >= NLANES - 1) { resetField(!!tour); return; }          // field finished: start a fresh paddy
   beginTurn();
 }
-function beginTurn() { mode = 'turn'; turnU = 0; turnDir = dirOf(lane); turnX = rig.position.x; }
+function beginTurn() { mode = 'turn'; turnD = 0; turnDir = dirOf(lane); turnX = rig.position.x; turnZa = laneZ(lane); turnZb = laneZ(lane + 1); turnSz = Math.sign(turnZb - turnZa); turnL = Math.max(0, Math.abs(turnZb - turnZa) - 2 * TURN_R); }
 function resetField(instant) {
   const doIt = () => {
     resetRice(); clearLitter(); grainP.length = strawP.length = fallP.length = worldP.length = 0; grainAcc = strawAcc = 0;
@@ -1094,11 +1126,95 @@ addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'h') document.body.classList.toggle('clean');
   else if (k === ' ') { e.preventDefault(); $('bDrive').click(); }
-  else if (k === 'c') $('bCut').click(); else if (k === 'l') $('bLbl').click(); else if (k === 't') $('bTour').click(); else if (k === 'u') $('bUnload').click();
+  else if (k === 'c') $('bCut').click(); else if (k === 'l') $('bLbl').click(); else if (k === 't') $('bTour').click(); else if (k === 'u') $('bUnload').click(); else if (k === 'r') toggleRecord();
   else if (/^[1-8]$/.test(k)) { stopTour(); followYaw = +k === 7 || +k === 8; if (+k === 8) setCutaway(true); goCam(...Object.values(CAMS)[+k - 1]); }
 });
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+addEventListener('resize', () => layoutCanvas());
 syncButtons();
+
+// ---------------------------------------------------------------- recording (3D view -> video file)
+// The WebGL frame is copied to a 2D canvas each frame (optionally with labels and captions drawn on top), and that
+// canvas is recorded with MediaRecorder. MP4 where the browser supports it, otherwise WebM.
+const comp = document.createElement('canvas'), cctx = comp.getContext('2d');
+let rec = null;
+function layoutCanvas() {
+  const framed = !!rec && $('cFrame').checked;
+  $('app').classList.toggle('framed', framed);
+  if (framed) {
+    const w = Math.min(innerWidth, innerHeight * 16 / 9), h = w * 9 / 16;
+    renderer.setPixelRatio(1920 / w); renderer.setSize(w, h); camera.aspect = 16 / 9;
+  } else {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight;
+  }
+  camera.updateProjectionMatrix();
+}
+function pickMime() {
+  if (!window.MediaRecorder) return null;
+  for (const t of ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'])
+    if (MediaRecorder.isTypeSupported(t)) return t;
+  return null;
+}
+function toggleRecord() { rec ? stopRecord() : startRecord(); }
+function startRecord() {
+  const mime = pickMime();
+  if (!mime || !comp.captureStream) { $('recNote').textContent = 'This browser cannot record video from the page. Try Chrome, Edge or Firefox.'; return; }
+  rec = { chunks: [], mime, t0: performance.now() };
+  layoutCanvas(); comp.width = renderer.domElement.width; comp.height = renderer.domElement.height; paintComp();
+  const mr = new MediaRecorder(comp.captureStream(60), { mimeType: mime, videoBitsPerSecond: 16e6 });
+  mr.ondataavailable = (e) => { if (e.data.size) rec.chunks.push(e.data); };
+  mr.onstop = () => {
+    const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
+    const blob = new Blob(rec.chunks, { type: mime.split(';')[0] });
+    const name = `Rice_Combine_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.${ext}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    $('recNote').innerHTML = '';
+    const l = document.createElement('a'); l.href = url; l.download = name; l.textContent = `Save ${name} (${(blob.size / 1048576).toFixed(1)} MB)`;
+    $('recNote').append(l, document.createTextNode(' — if nothing downloaded, this page is in the Claude preview; use the public viewer instead.'));
+    rec = null; document.body.classList.remove('recording'); $('bRec').classList.remove('on'); $('bRec').textContent = '● Record (R)'; layoutCanvas();
+  };
+  rec.mr = mr; mr.start(1000);
+  document.body.classList.add('recording'); $('bRec').classList.add('on'); $('bRec').textContent = '■ Stop recording';
+}
+function stopRecord() { if (rec && rec.mr.state !== 'inactive') rec.mr.stop(); }
+function roundRect(x, y, w, h, r) { cctx.beginPath(); cctx.moveTo(x + r, y); cctx.arcTo(x + w, y, x + w, y + h, r); cctx.arcTo(x + w, y + h, x, y + h, r); cctx.arcTo(x, y + h, x, y, r); cctx.arcTo(x, y, x + w, y, r); cctx.closePath(); }
+function wrapLines(text, maxW) { const out = []; let line = ''; for (const word of text.split(' ')) { const t = line ? line + ' ' + word : word; if (cctx.measureText(t).width > maxW && line) { out.push(line); line = word; } else line = t; } if (line) out.push(line); return out; }
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+function paintComp() {
+  if (comp.width !== renderer.domElement.width || comp.height !== renderer.domElement.height) { comp.width = renderer.domElement.width; comp.height = renderer.domElement.height; }
+  cctx.drawImage(renderer.domElement, 0, 0);
+  if (!$('cBurn').checked) return;
+  const W = comp.width, H = comp.height, k = W / renderer.domElement.getBoundingClientRect().width;
+  // part labels
+  LABELS.forEach(([key, text], i) => {
+    const L = labelEls[key]; if (!L.vis) return;
+    const x = L.u * W, y = L.v * H + 4 * k;
+    cctx.fillStyle = '#fff'; cctx.beginPath(); cctx.arc(x, y - 4 * k, 4 * k, 0, Math.PI * 2); cctx.fill();
+    cctx.fillRect(x - 1 * k, y - 30 * k, 2 * k, 22 * k);
+    cctx.font = `600 ${12.5 * k}px ${FONT}`; const tw = cctx.measureText(text).width;
+    const pw = tw + 37 * k, ph = 28 * k, px = x - pw / 2, py = y - 30 * k - ph;
+    roundRect(px, py, pw, ph, ph / 2); cctx.fillStyle = 'rgba(18,20,22,0.86)'; cctx.fill(); cctx.strokeStyle = 'rgba(255,255,255,0.18)'; cctx.lineWidth = k; cctx.stroke();
+    cctx.fillStyle = '#e8642c'; cctx.beginPath(); cctx.arc(px + 14 * k, py + ph / 2, 10 * k, 0, Math.PI * 2); cctx.fill();
+    cctx.fillStyle = '#fff'; cctx.textBaseline = 'middle'; cctx.textAlign = 'center'; cctx.font = `700 ${11 * k}px ${FONT}`; cctx.fillText(String(i + 1), px + 14 * k, py + ph / 2 + 0.5 * k);
+    cctx.textAlign = 'left'; cctx.font = `600 ${12.5 * k}px ${FONT}`; cctx.fillText(text, px + 30 * k, py + ph / 2 + 0.5 * k);
+  });
+  // tour caption
+  const cap = $('caption'), op = +getComputedStyle(cap).opacity;
+  if (op > 0.01) {
+    const cw = Math.min(760 * k, W - 40 * k), pad = 22 * k; cctx.textAlign = 'left'; cctx.textBaseline = 'alphabetic';
+    cctx.font = `400 ${16 * k}px ${FONT}`; const lines = wrapLines(cap.querySelector('.text').textContent, cw - 2 * pad);
+    const ch = 16 * k + 12 * k + 36 * k + lines.length * 24 * k + 14 * k, cx = (W - cw) / 2, cy = H - 34 * k - ch;
+    cctx.globalAlpha = op; roundRect(cx, cy, cw, ch, 14 * k); cctx.fillStyle = 'rgba(14,16,18,0.84)'; cctx.fill();
+    cctx.fillStyle = '#e8642c'; cctx.fillRect(cx, cy + 10 * k, 4 * k, ch - 20 * k);
+    cctx.font = `700 ${12 * k}px ${FONT}`; cctx.fillText(cap.querySelector('.step').textContent.toUpperCase(), cx + pad, cy + 16 * k + 12 * k);
+    cctx.fillStyle = '#f2efe8'; cctx.font = `700 ${24 * k}px ${FONT}`; cctx.fillText(cap.querySelector('.title').textContent, cx + pad, cy + 16 * k + 12 * k + 32 * k);
+    cctx.fillStyle = '#e4e0d6'; cctx.font = `400 ${16 * k}px ${FONT}`;
+    lines.forEach((ln, i) => cctx.fillText(ln, cx + pad, cy + 16 * k + 12 * k + 36 * k + (i + 1) * 24 * k - 4 * k));
+    cctx.globalAlpha = 1;
+  }
+}
+$('bRec').onclick = () => toggleRecord();
+$('cFrame').onchange = () => { if (rec) layoutCanvas(); };
 
 // ---------------------------------------------------------------- loop
 const clock = new THREE.Clock();
@@ -1112,19 +1228,22 @@ function tick() {
   const yaw0 = rig.rotation.y;
   let spL = curSpeed, spR = curSpeed;
   if (mode === 'lane') {
-    const dir = dirOf(lane); rig.position.x += dir * curSpeed * dt; rig.position.z = lane * LANE_W; rig.rotation.y = dir > 0 ? 0 : Math.PI;
+    const dir = dirOf(lane); rig.position.x += dir * curSpeed * dt; rig.position.z = laneZ(lane); rig.rotation.y = dir > 0 ? 0 : Math.PI;
     const atEnd = dir > 0 ? rig.position.x >= X_END : rig.position.x <= X_START;
     if (atEnd && !unloading && !resetting) { if (dir > 0) rig.position.x = Math.min(rig.position.x, X_END + 0.5); else rig.position.x = Math.max(rig.position.x, X_START - 0.5); if (turnAfterUnload) { turnAfterUnload = false; if (lane >= NLANES - 1) resetField(!!tour); else beginTurn(); } else endOfRow(); }
-    if (pendingUnload && dir > 0 && !unloading) startUnload();
+    if (pendingUnload && !unloading && !atEnd) startUnload();
   } else {
-    turnU += curSpeed * dt / (Math.PI * TURN_R);
-    const u = Math.min(1, turnU), sx = turnDir, cz = lane * LANE_W + TURN_R;
-    rig.position.x = turnX + sx * TURN_R * Math.sin(Math.PI * u); rig.position.z = cz - TURN_R * Math.cos(Math.PI * u);
-    rig.rotation.y = Math.atan2(-Math.sin(Math.PI * u), sx * Math.cos(Math.PI * u));
-    // crawler steering: the track on the inside of the turn slows, the outside one speeds up
-    const g = C.track.gauge, inner = curSpeed * (TURN_R - g) / TURN_R, outer = curSpeed * (TURN_R + g) / TURN_R;
-    if (sx > 0) { spL = inner; spR = outer; } else { spL = outer; spR = inner; }
-    if (u >= 1) { lane++; mode = 'lane'; rig.position.z = lane * LANE_W; rig.rotation.y = dirOf(lane) > 0 ? 0 : Math.PI; }
+    // headland turn: 90° left, straight across the headland to the next pass, 90° left again
+    turnD += curSpeed * dt;
+    const Rr = TURN_R, arc = Math.PI / 2 * Rr, sx = turnDir, sz = turnSz, total = 2 * arc + turnL;
+    const d = Math.min(turnD, total); let hx, hz, inArc = true;
+    if (d < arc) { const t = d / Rr; rig.position.x = turnX + sx * Rr * Math.sin(t); rig.position.z = turnZa + sz * Rr * (1 - Math.cos(t)); hx = sx * Math.cos(t); hz = sz * Math.sin(t); }
+    else if (d < arc + turnL) { rig.position.x = turnX + sx * Rr; rig.position.z = turnZa + sz * (Rr + d - arc); hx = 0; hz = sz; inArc = false; }
+    else { const t = (d - arc - turnL) / Rr; rig.position.x = turnX + sx * Rr * Math.cos(t); rig.position.z = turnZb - sz * Rr + sz * Rr * Math.sin(t); hx = -sx * Math.sin(t); hz = sz * Math.cos(t); }
+    rig.rotation.y = Math.atan2(-hz, hx);
+    // crawler steering: always a left turn, so the left track slows and the right one speeds up on the arcs
+    if (inArc) { const g = C.track.gauge; spL = curSpeed * (Rr - g) / Rr; spR = curSpeed * (Rr + g) / Rr; }
+    if (turnD >= total) { lane++; mode = 'lane'; rig.position.set(turnX, rig.position.y, laneZ(lane)); rig.rotation.y = dirOf(lane) > 0 ? 0 : Math.PI; }
   }
   rigFwd.set(Math.cos(rig.rotation.y), 0, -Math.sin(rig.rotation.y));
   let dYaw = rig.rotation.y - yaw0; dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
@@ -1192,11 +1311,12 @@ function tick() {
   $('tankPct').textContent = Math.round(fillLevel * 100) + '%'; $('tankBar').style.width = (fillLevel * 100) + '%'; $('spd').textContent = curSpeed.toFixed(1);
   updateLabels();
   renderer.render(scene, camera);
+  if (rec) { paintComp(); const s = Math.floor((performance.now() - rec.t0) / 1000); $('recTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
   requestAnimationFrame(tick);
 }
 $('loading').remove();
 tick();
-window.__combine = { C, startTour, jump(x, l, f) { lane = l; mode = 'lane'; rig.position.set(x, 0.032, l * LANE_W); rig.rotation.y = dirOf(l) > 0 ? 0 : Math.PI; if (f !== undefined) fillLevel = f; },  tourStep(i) { if (!tour) startTour(); tour.i = i - 1; nextStep(); }, setDriving, setCutaway, goCam, CAMS, startUnload, get counts() { return { clumpsA, clumpsB }; }, get state() { return { x: +rig.position.x.toFixed(2), z: +rig.position.z.toFixed(2), lane, mode, fillLevel: +fillLevel.toFixed(3), unloading, pendingUnload, truck: cart.visible ? cart.position.toArray().map(n => +n.toFixed(1)) : null }; }, setLabels(v) { labelsOn = v; syncButtons(); } };
+window.__combine = { C, startTour, harvestPass(l) { const m = new THREE.Matrix4(); for (let i = 0; i < riceBase.length; i++) { const b = riceBase[i]; if (riceCut[i] || Math.abs(b.p.z - laneZ(l)) > 1.13) continue; riceCut[i] = 1; m.compose(b.p, b.q, new THREE.Vector3(b.s.x, b.s.y * 0.17, b.s.z)); rice.setMatrixAt(i, m); rice.setColorAt(i, b.c.clone().multiplyScalar(STUB)); } rice.instanceMatrix.needsUpdate = rice.instanceColor.needsUpdate = true; }, jump(x, l, f) { lane = l; mode = 'lane'; rig.position.set(x, 0.032, laneZ(l)); rig.rotation.y = dirOf(l) > 0 ? 0 : Math.PI; if (f !== undefined) fillLevel = f; },  tourStep(i) { if (!tour) startTour(); tour.i = i - 1; nextStep(); }, setDriving, setCutaway, goCam, CAMS, startUnload, get counts() { return { clumpsA, clumpsB }; }, get state() { return { x: +rig.position.x.toFixed(2), z: +rig.position.z.toFixed(2), lane, mode, fillLevel: +fillLevel.toFixed(3), unloading, pendingUnload, truck: cart.visible ? cart.position.toArray().map(n => +n.toFixed(1)) : null }; }, setLabels(v) { labelsOn = v; syncButtons(); } };
 </script>
 </body>
 </html>
