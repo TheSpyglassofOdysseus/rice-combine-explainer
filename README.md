@@ -2,6 +2,10 @@
 
 A procedural 3D rice combine harvester built in three.js, plus an interactive viewer used to make a rice-harvesting explainer video.
 
+## Share your experience
+
+**[Tell us what you are building](https://github.com/TheSpyglassofOdysseus/rice-combine-explainer/discussions/1)** — questions, criticism, screenshots and unexpected uses are welcome. You do not need to contribute code. [Browse all discussions](https://github.com/TheSpyglassofOdysseus/rice-combine-explainer/discussions) or [report a bug](https://github.com/TheSpyglassofOdysseus/rice-combine-explainer/issues/new/choose). Please omit credentials, private data and sensitive infrastructure details.
+
 **Live viewer:** https://thespyglassofodysseus.github.io/rice-combine-explainer/
 
 **Download the model:** [Rice_Combine_Harvester.glb](https://github.com/TheSpyglassofOdysseus/rice-combine-explainer/raw/main/dist/Rice_Combine_Harvester.glb)
